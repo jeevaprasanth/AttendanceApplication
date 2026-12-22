@@ -56,12 +56,6 @@ export default function CenteredModal({
     const rafId = requestAnimationFrame(focusPanel);
 
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !disableCloseRef.current) {
-        e.preventDefault();
-        onCloseRef.current?.();
-        return;
-      }
-
       if (e.key === 'Tab' && panelRef.current) {
         const focusables = panelRef.current.querySelectorAll(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -109,13 +103,8 @@ export default function CenteredModal({
             pressedBackdropRef.current = e.target === e.currentTarget;
           }}
           onClick={(e) => {
-            const shouldClose =
-              pressedBackdropRef.current &&
-              e.target === e.currentTarget &&
-              closeOnBackdrop &&
-              !disableCloseRef.current;
             pressedBackdropRef.current = false;
-            if (shouldClose) onCloseRef.current?.();
+            e.stopPropagation();
           }}
           className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/55 dark:bg-[#030814]/75 backdrop-blur-[8px] overflow-y-auto"
         >

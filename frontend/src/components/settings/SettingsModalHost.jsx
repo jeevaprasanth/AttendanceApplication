@@ -1,7 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import { ADMIN_SETTINGS_MENU, USER_SETTINGS_MENU } from '../layout/Sidebar.jsx';
@@ -12,22 +11,12 @@ export default function SettingsModalHost({ category, onClose, onNavigate }) {
   const { isAdmin } = useAuth();
   const { t } = useSettings();
 
-  useEffect(() => {
-    if (!category) return undefined;
-    const onKey = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [category, onClose]);
-
   const menu = isAdmin ? ADMIN_SETTINGS_MENU : USER_SETTINGS_MENU;
   const meta = menu.find((m) => m.id === category);
   const Icon = meta?.icon;
   const title = meta ? t(meta.labelKey, meta.label) : t('nav.settings', 'Settings');
 
   const isWide =
-    category === 'app_updates' ||
     category === 'audit_logs' ||
     category === 'backup' ||
     category === 'holiday_policy' ||
@@ -43,9 +32,6 @@ export default function SettingsModalHost({ category, onClose, onNavigate }) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) onClose?.();
-          }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 backdrop-blur-[3px] p-3 sm:p-5 overflow-y-auto"
           role="dialog"
           aria-modal="true"

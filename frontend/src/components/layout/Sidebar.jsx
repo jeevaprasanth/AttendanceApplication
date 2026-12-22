@@ -61,7 +61,7 @@ export const ADMIN_SETTINGS_MENU = [
   { id: 'audit_logs', label: 'Audit Logs', labelKey: 'settings.auditLogs', icon: History },
   { id: 'appearance', label: 'Appearance', labelKey: 'settings.appearance', icon: Palette },
   { id: 'language', label: 'Language', labelKey: 'settings.language', icon: Globe },
-  { id: 'app_updates', label: 'Application Update Management', labelKey: 'settings.adminAppUpdates', icon: Rocket },
+  { id: 'app_updates', label: 'Application Updates', labelKey: 'settings.appUpdates', icon: Rocket },
 ];
 
 export const ADMIN_NAV_GROUPS = [
@@ -321,7 +321,7 @@ export default function Sidebar({
                             transition={{ duration: 0.2, ease: 'easeOut' }}
                             className="overflow-hidden"
                           >
-                            <div className="ml-3.5 pl-3 border-l border-white/20 space-y-0.5 py-1 max-h-64 overflow-y-auto pr-1">
+                            <div className="ml-3.5 pl-3 border-l border-white/20 space-y-0.5 py-1">
                               {settingsMenu.map((sub) => {
                                 const SubIcon = sub.icon;
                                 const subActive = activeSettingModal === sub.id;

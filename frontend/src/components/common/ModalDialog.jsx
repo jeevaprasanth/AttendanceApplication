@@ -12,7 +12,7 @@ export default function ModalDialog({ open, onClose, title, subtitle, icon = nul
       subtitle={subtitle}
       icon={icon}
       titleId={titleId}
-      closeOnBackdrop
+      closeOnBackdrop={false}
       maxWidthClass={maxWidth}
     >
       <div className="p-5 sm:p-6">

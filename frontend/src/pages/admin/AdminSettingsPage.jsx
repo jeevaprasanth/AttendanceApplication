@@ -34,7 +34,7 @@ import {
   SettingsToggle,
   ThemeSelectorGrid,
 } from '../../components/settings/SettingsPrimitives.jsx';
-import AdminUpdatesSection from '../../components/settings/AdminUpdatesSection.jsx';
+import AppUpdatePanel from '../../components/settings/AppUpdatePanel.jsx';
 
 const ADMIN_CATEGORIES = [
   { id: 'company', label: 'Company Settings', icon: Building2 },
@@ -69,7 +69,7 @@ const SAT_ORDINALS = [
 ];
 
 export default function AdminSettingsPage({ onNavigate, modalCategory = null }) {
-  const { settings: userPrefs, updateUserSettings, t } = useSettings();
+  const { settings: userPrefs, appMeta, updateUserSettings, t } = useSettings();
   const { themeMode, setThemeMode } = useTheme();
   const { showToast } = useToast();
   const { confirm } = useConfirm();
@@ -1237,8 +1237,8 @@ export default function AdminSettingsPage({ onNavigate, modalCategory = null }) 
                 </SettingsCard>
               )}
 
-              {/* 11. APPLICATION UPDATE MANAGEMENT */}
-              {activeTab === 'app_updates' && <AdminUpdatesSection />}
+              {/* 11. APPLICATION UPDATES (Unified with User Side) */}
+              {activeTab === 'app_updates' && <AppUpdatePanel appMeta={appMeta} />}
 
               {/* LANGUAGE (Admin Personal Language: English / Tamil / Hindi) */}
               {activeTab === 'language' && (

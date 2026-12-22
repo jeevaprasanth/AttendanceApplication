@@ -1,13 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Lock, BadgeCheck, Eye, EyeOff, Loader2, ShieldAlert, Info, Sun, Moon, Server, Wifi, WifiOff, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { Lock, BadgeCheck, Eye, EyeOff, Loader2, ShieldAlert, Sun, Moon } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
-import { getApiBase, setRuntimeApiBase, testServerConnection } from '../utils/api.js';
 import { EASE_PREMIUM } from '../components/common/MotionPrimitives.jsx';
-
-const REMEMBER_PS_KEY = 'attendflow-remembered-ps';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -15,73 +12,11 @@ export default function LoginPage() {
   const { scheme, toggleScheme } = useTheme();
   const isDark = scheme === 'dark';
 
-  const savedPs = localStorage.getItem(REMEMBER_PS_KEY) || '';
-  const [psNumber, setPsNumber] = useState(savedPs);
+  const [psNumber, setPsNumber] = useState('');
   const [password, setPassword] = useState('');
-  const [rememberMe, setRememberMe] = useState(Boolean(savedPs));
   const [showPassword, setShowPassword] = useState(false);
-  const [showForgotNote, setShowForgotNote] = useState(false);
-  const [showServerConfig, setShowServerConfig] = useState(false);
-  const [serverUrlInput, setServerUrlInput] = useState(() => getApiBase());
-  const [serverTestState, setServerTestState] = useState({
-    checking: false,
-    status: 'idle',
-    message: '',
-  });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const isDesktopApp = Boolean(typeof window !== 'undefined' && window.electronAPI?.isDesktop);
-
-  useEffect(() => {
-    if (!isDesktopApp) return undefined;
-    let active = true;
-    setServerTestState({ checking: true, status: 'checking', message: 'Checking central server...' });
-    testServerConnection(getApiBase()).then((result) => {
-      if (!active) return;
-      setServerTestState({
-        checking: false,
-        status: result.ok ? 'connected' : 'disconnected',
-        message: result.message,
-      });
-    });
-    return () => {
-      active = false;
-    };
-  }, [isDesktopApp]);
-
-  const handleTestServerUrl = async (targetUrl = serverUrlInput) => {
-    setError('');
-    setServerTestState({ checking: true, status: 'checking', message: 'Testing server connection...' });
-    const result = await testServerConnection(targetUrl);
-    setServerTestState({
-      checking: false,
-      status: result.ok ? 'connected' : 'disconnected',
-      message: result.message,
-    });
-    return result;
-  };
-
-  const handleSaveServerUrl = async () => {
-    setError('');
-    try {
-      const updated = await setRuntimeApiBase(serverUrlInput);
-      setServerUrlInput(updated);
-      await handleTestServerUrl(updated);
-    } catch (err) {
-      setServerTestState({
-        checking: false,
-        status: 'disconnected',
-        message: err.message,
-      });
-    }
-  };
-
-  const handleResetServerUrl = async () => {
-    setError('');
-    const reset = await setRuntimeApiBase(null);
-    setServerUrlInput(reset);
-    await handleTestServerUrl(reset);
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -107,11 +42,6 @@ export default function LoginPage() {
         psNumber: trimmedPsNumber,
         password,
       });
-      if (rememberMe) {
-        localStorage.setItem(REMEMBER_PS_KEY, trimmedPsNumber);
-      } else {
-        localStorage.removeItem(REMEMBER_PS_KEY);
-      }
       showWelcomeToast(authenticatedUser.full_name || authenticatedUser.employee_name);
     } catch (err) {
       setError(err.message);
@@ -323,13 +253,6 @@ export default function LoginPage() {
               </div>
             )}
 
-            {showForgotNote && (
-              <div className="flex items-start gap-2 p-3 mb-4 rounded-[10px] bg-blue-50 dark:bg-[#1C2B45] border border-blue-200 dark:border-[#304363] text-xs text-[#1E3A8A] dark:text-[#CBD5E1]">
-                <Info className="w-4 h-4 text-[#5575F7] dark:text-[#7C9AFF] shrink-0 mt-0.5" />
-                <span>Contact your System Administrator to reset your password.</span>
-              </div>
-            )}
-
             {/* Login Form */}
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div>
@@ -385,27 +308,6 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              {/* Options Row */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
-                <label className="inline-flex items-center gap-2 text-[#64748B] dark:text-[#94A3B8] cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 dark:border-[#304363] accent-[#4F6DF5] dark:accent-[#5B7CFA] cursor-pointer"
-                  />
-                  <span>Remember Me</span>
-                </label>
-
-                <button
-                  type="button"
-                  onClick={() => setShowForgotNote((prev) => !prev)}
-                  className="font-medium text-[#5575F7] dark:text-[#7C9AFF] hover:underline cursor-pointer"
-                >
-                  Forgot Password?
-                </button>
-              </div>
-
               {/* Login Button */}
               <div className="pt-2">
                 <motion.button
@@ -427,114 +329,6 @@ export default function LoginPage() {
                 </motion.button>
               </div>
             </form>
-
-            {isDesktopApp && (
-              <div className="mt-4 pt-3 border-t border-slate-100 dark:border-[#243452]">
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowServerConfig((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8] hover:text-[#4F6DF5] dark:hover:text-[#7C9AFF] cursor-pointer min-w-0"
-                  >
-                    <Server className="w-3.5 h-3.5 shrink-0" />
-                    <span className="truncate">Server Connection ({getApiBase()})</span>
-                  </button>
-
-                  <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
-                      serverTestState.status === 'connected'
-                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-[#34D399] dark:border-emerald-800/60'
-                        : serverTestState.status === 'checking'
-                          ? 'bg-slate-100 text-slate-600 border border-slate-200 dark:bg-[#1C2B45] dark:text-[#A8B6CC] dark:border-[#304363]'
-                          : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/50 dark:text-[#FB7185] dark:border-rose-800/60'
-                    }`}
-                  >
-                    {serverTestState.checking ? (
-                      <RefreshCw className="w-2.5 h-2.5 animate-spin" />
-                    ) : serverTestState.status === 'connected' ? (
-                      <Wifi className="w-2.5 h-2.5" />
-                    ) : (
-                      <WifiOff className="w-2.5 h-2.5" />
-                    )}
-                    {serverTestState.checking
-                      ? 'Checking'
-                      : serverTestState.status === 'connected'
-                        ? 'Connected'
-                        : 'Disconnected'}
-                  </span>
-                </div>
-
-                {showServerConfig && (
-                  <div className="mt-2.5 p-3 rounded-[10px] bg-slate-50 dark:bg-[#1C2B45] border border-slate-200 dark:border-[#304363] space-y-2.5">
-                    <label
-                      htmlFor="desktop-server-url"
-                      className="block text-[11px] font-semibold text-[#475569] dark:text-[#CBD5E1]"
-                    >
-                      Central Backend Server URL
-                    </label>
-                    <input
-                      id="desktop-server-url"
-                      type="url"
-                      value={serverUrlInput}
-                      onChange={(e) => setServerUrlInput(e.target.value)}
-                      placeholder="http://192.168.188.44:4050/api"
-                      className="w-full h-9 px-2.5 bg-white dark:bg-[#101C38] border border-slate-200 dark:border-[#304363] rounded-[8px] text-xs text-[#111827] dark:text-[#F8FAFC] focus:outline-none focus:border-[#4F6DF5] dark:focus:border-[#5B7CFA]"
-                    />
-                    {serverTestState.message && (
-                      <div
-                        className={`flex items-start gap-1.5 px-2.5 py-2 rounded-[8px] text-[11px] font-medium border ${
-                          serverTestState.status === 'connected'
-                            ? 'bg-emerald-50/90 text-emerald-700 border-emerald-200 dark:bg-emerald-950/40 dark:text-[#34D399] dark:border-emerald-800/50'
-                            : serverTestState.status === 'checking'
-                              ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-[#101C38] dark:text-[#A8B6CC] dark:border-[#304363]'
-                              : 'bg-rose-50/90 text-rose-700 border-rose-200 dark:bg-rose-950/40 dark:text-[#FB7185] dark:border-rose-800/50'
-                        }`}
-                      >
-                        {serverTestState.status === 'connected' ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        ) : serverTestState.checking ? (
-                          <Loader2 className="w-3.5 h-3.5 shrink-0 mt-0.5 animate-spin" />
-                        ) : (
-                          <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                        )}
-                        <span className="leading-snug break-words">{serverTestState.message}</span>
-                      </div>
-                    )}
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={serverTestState.checking}
-                        onClick={() => handleTestServerUrl()}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-slate-300 dark:border-[#3A4F75] bg-white dark:bg-[#101C38] hover:bg-slate-100 dark:hover:bg-[#243452] text-[11px] font-semibold text-[#1E293B] dark:text-[#F8FAFC] cursor-pointer disabled:opacity-60"
-                      >
-                        {serverTestState.checking ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <RefreshCw className="w-3 h-3" />
-                        )}
-                        Test Connection
-                      </button>
-                      <button
-                        type="button"
-                        disabled={serverTestState.checking}
-                        onClick={handleSaveServerUrl}
-                        className="px-3 py-1.5 rounded-[8px] bg-[#4F6DF5] hover:bg-[#3B5EF3] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-60"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        disabled={serverTestState.checking}
-                        onClick={handleResetServerUrl}
-                        className="px-2.5 py-1.5 rounded-[8px] border border-slate-200 dark:border-[#304363] text-[11px] font-medium text-[#475569] dark:text-[#CBD5E1] hover:bg-slate-100 dark:hover:bg-[#243452] cursor-pointer disabled:opacity-60"
-                      >
-                        Reset
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </motion.div>
         </section>
       </motion.div>

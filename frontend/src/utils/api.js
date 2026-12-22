@@ -263,6 +263,17 @@ export async function apiRequest(path, options = {}) {
       void _ignoredTimeout;
       void suppressSessionExpiredEvent;
       void noRetry;
+      if (
+        fetchOptions.body !== undefined &&
+        fetchOptions.body !== null &&
+        typeof fetchOptions.body === 'object' &&
+        !(fetchOptions.body instanceof FormData) &&
+        !(fetchOptions.body instanceof Blob) &&
+        !(fetchOptions.body instanceof ArrayBuffer) &&
+        !(fetchOptions.body instanceof URLSearchParams)
+      ) {
+        fetchOptions.body = JSON.stringify(fetchOptions.body);
+      }
       res = await fetch(`${baseUrl}${path}`, {
         ...fetchOptions,
         headers,

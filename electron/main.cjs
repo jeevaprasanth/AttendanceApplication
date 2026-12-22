@@ -57,7 +57,7 @@ function isAllowedUpdateFeedUrl(rawUrl) {
 
 function initAutoUpdater() {
   if (!autoUpdater) return;
-  autoUpdater.autoDownload = false;
+  autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowDowngrade = false;
 

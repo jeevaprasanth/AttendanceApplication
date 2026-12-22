@@ -181,7 +181,9 @@ export default function AppUpdatePanel({ appMeta }) {
 
   const latestVersionLabel = latestRelease?.version_number
     ? `v${latestRelease.version_number}`
-    : `v${currentVersion}`;
+    : updateStatus === 'up-to-date'
+      ? `v${currentVersion}`
+      : '—';
 
   return (
     <SettingsCard
@@ -274,7 +276,7 @@ export default function AppUpdatePanel({ appMeta }) {
       {updateStatus === 'downloaded' && (
         <div className="flex items-center gap-2 rounded-[12px] bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/30 px-4 py-3 text-xs font-medium text-emerald-700 dark:text-emerald-300">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
-          Update downloaded successfully. Restart AttendFlow to install the update.
+          AttendFlow update {latestRelease?.version_number || ''} is ready to install.
         </div>
       )}
 
@@ -316,7 +318,7 @@ export default function AppUpdatePanel({ appMeta }) {
               className={BTN_PRIMARY}
             >
               <RotateCw className="w-3.5 h-3.5" />
-              Install Update
+              Install & Restart
             </button>
           )}
         </div>
