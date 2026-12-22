@@ -21,6 +21,12 @@ try {
   // electron-updater optional fallback when not installed in dev environment
 }
 
+const GITHUB_UPDATE_CONFIG = {
+  provider: 'github',
+  owner: 'jeevaprasanth',
+  repo: 'AttendanceApplication',
+};
+
 const UPDATE_STATE = {
   status: 'idle', // idle | checking | available | not-available | downloading | downloaded | error
   currentVersion: app.getVersion(),
@@ -29,6 +35,8 @@ const UPDATE_STATE = {
   progress: 0,
   lastCheckedAt: null,
   error: null,
+  provider: 'github',
+  repository: 'jeevaprasanth/AttendanceApplication',
   feedUrl: null,
 };
 
@@ -65,9 +73,18 @@ function initAutoUpdater() {
   if (envFeed && isAllowedUpdateFeedUrl(envFeed)) {
     try {
       autoUpdater.setFeedURL({ provider: 'generic', url: envFeed.trim() });
+      UPDATE_STATE.provider = 'generic';
       UPDATE_STATE.feedUrl = envFeed.trim();
     } catch (err) {
       console.warn('[AutoUpdater] Could not apply env feed URL:', err?.message || err);
+    }
+  } else {
+    try {
+      autoUpdater.setFeedURL(GITHUB_UPDATE_CONFIG);
+      UPDATE_STATE.provider = 'github';
+      UPDATE_STATE.feedUrl = `https://github.com/${GITHUB_UPDATE_CONFIG.owner}/${GITHUB_UPDATE_CONFIG.repo}/releases`;
+    } catch (err) {
+      console.warn('[AutoUpdater] Could not configure GitHub Releases provider:', err?.message || err);
     }
   }
 
@@ -653,19 +670,11 @@ ipcMain.handle('updater:checkForUpdates', async () => {
     });
     return { ok: false, ...UPDATE_STATE };
   }
-  if (!UPDATE_STATE.feedUrl || !isAllowedUpdateFeedUrl(UPDATE_STATE.feedUrl)) {
-    sendUpdateEvent({
-      status: 'error',
-      lastCheckedAt: new Date().toISOString(),
-      error: 'Update server URL is not configured with a valid HTTPS address. Contact your Administrator.',
-    });
-    return { ok: false, ...UPDATE_STATE };
-  }
   try {
     const result = await autoUpdater.checkForUpdates();
     return { ok: true, ...UPDATE_STATE, checkedVersion: result?.updateInfo?.version || null };
   } catch (err) {
-    const message = err?.message || 'Unable to reach the update server.';
+    const message = err?.message || 'Unable to check GitHub Releases for updates.';
     sendUpdateEvent({ status: 'error', error: message, lastCheckedAt: new Date().toISOString() });
     return { ok: false, ...UPDATE_STATE };
   }
@@ -971,7 +980,7 @@ app.whenReady().then(() => {
   createMainWindow();
   ensureSystemTray();
   initAutoUpdater();
-  if (app.isPackaged && autoUpdater && UPDATE_STATE.feedUrl) {
+  if (app.isPackaged && autoUpdater) {
     setTimeout(() => {
       autoUpdater.checkForUpdates().catch(() => {});
     }, 8000);

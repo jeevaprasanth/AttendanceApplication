@@ -84,50 +84,54 @@ export default function AppUpdatePanel({ appMeta }) {
     setChecking(true);
     setErrorText('');
     try {
-      // 1. Fetch release metadata & configured trusted feed URL from backend API
+      // On packaged Electron desktop, query GitHub Releases directly via electron-updater
+      if (isDesktop && window.electronAPI?.checkForUpdates) {
+        const nativeRes = await window.electronAPI.checkForUpdates();
+        setLastChecked(nativeRes?.lastCheckedAt || new Date().toISOString());
+
+        if (!nativeRes?.ok) {
+          const errMsg = nativeRes?.error || 'Unable to check GitHub Releases for updates.';
+          setUpdateStatus('error');
+          setErrorText(errMsg);
+          await recordHistory('FAILED', nativeRes?.availableVersion || null, errMsg);
+          showToast(errMsg, 'error');
+          return;
+        }
+
+        if (nativeRes.status === 'available' || nativeRes.status === 'downloading' || nativeRes.status === 'downloaded') {
+          if (nativeRes.availableVersion) {
+            setLatestRelease({
+              version_number: nativeRes.availableVersion,
+              release_notes: nativeRes.releaseNotes || '',
+            });
+            await recordHistory('UPDATE_AVAILABLE', nativeRes.availableVersion);
+          }
+          if (nativeRes.status === 'downloaded') {
+            setUpdateStatus('downloaded');
+          } else if (nativeRes.status === 'downloading') {
+            setUpdateStatus('downloading');
+          } else {
+            setUpdateStatus('available');
+          }
+          return;
+        }
+
+        if (nativeRes.status === 'not-available') {
+          setLatestRelease({ version_number: currentVersion, release_notes: '' });
+          setUpdateStatus('up-to-date');
+          await recordHistory('CHECKED_UP_TO_DATE', currentVersion);
+          showToast('Your AttendFlow application is up to date.', 'success');
+          return;
+        }
+        return;
+      }
+
+      // Web browser fallback: metadata check from backend API only
       const res = await apiRequest(
         `/updates/latest?currentVersion=${encodeURIComponent(currentVersion)}&platform=win32&arch=x64`
       );
       setLastChecked(res.checked_at || new Date().toISOString());
       setLatestRelease(res.latest_release || null);
-
-      const configuredFeed = res.update_settings?.update_feed_url?.trim() || '';
-
-      // 2. On packaged Electron desktop, run the REAL electron-updater check against latest.yml
-      if (isDesktop && window.electronAPI?.checkForUpdates) {
-        if (configuredFeed && window.electronAPI?.setUpdateFeedUrl) {
-          const feedRes = await window.electronAPI.setUpdateFeedUrl(configuredFeed);
-          if (!feedRes?.ok) {
-            setUpdateStatus('error');
-            setErrorText(feedRes?.error || 'Update server URL is invalid.');
-            await recordHistory('FAILED', res.latest_release?.version_number, feedRes?.error);
-            showToast(feedRes?.error || 'Update server URL is invalid.', 'error');
-            return;
-          }
-        }
-
-        const nativeRes = await window.electronAPI.checkForUpdates();
-        if (!nativeRes?.ok) {
-          // Never report false "Up to date" when the update host is unreachable or unconfigured
-          const errMsg = nativeRes?.error || 'Unable to reach the update server.';
-          setUpdateStatus('error');
-          setErrorText(errMsg);
-          await recordHistory('FAILED', res.latest_release?.version_number, errMsg);
-          showToast(errMsg, 'error');
-          return;
-        }
-        // Events from electron-updater ('update-available' / 'update-not-available' / 'error') update UI
-        if (res.update_available && res.latest_release) {
-          await recordHistory('UPDATE_AVAILABLE', res.latest_release.version_number);
-        } else if (nativeRes.status === 'not-available') {
-          setUpdateStatus('up-to-date');
-          await recordHistory('CHECKED_UP_TO_DATE', currentVersion);
-          showToast('Your AttendFlow application is up to date.', 'success');
-        }
-        return;
-      }
-
-      // Web browser fallback: metadata check only
       if (res.update_available && res.latest_release) {
         setUpdateStatus('available');
         showToast(`AttendFlow v${res.latest_release.version_number} is available.`, 'info');
