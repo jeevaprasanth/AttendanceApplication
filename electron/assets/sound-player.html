@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline'; media-src 'self';" />
+    <title>AttendFlow Sound Host</title>
+  </head>
+  <body>
+    <audio id="msgAudio" src="./message-notification.mp3" preload="auto"></audio>
+    <script>
+      (function () {
+        var audio = document.getElementById('msgAudio');
+        if (!audio) return;
+        audio.volume = 0.45;
+        if (window.soundBridge && typeof window.soundBridge.onPlay === 'function') {
+          window.soundBridge.onPlay(function (payload) {
+            try {
+              var vol = Number(payload && payload.volume);
+              audio.volume = Number.isFinite(vol) ? Math.max(0, Math.min(1, vol)) : 0.45;
+              audio.pause();
+              audio.currentTime = 0;
+              var p = audio.play();
+              if (p && typeof p.catch === 'function') {
+                p.catch(function () {});
+              }
+            } catch (_e) {
+              // Ignore audio host errors cleanly
+            }
+          });
+        }
+      })();
+    </script>
+  </body>
+</html>

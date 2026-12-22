@@ -1,0 +1,91 @@
+{
+  "name": "attendflow-enterprise",
+  "version": "v1.0.1",
+  "description": "AttendFlow - Enterprise Desktop Attendance Management Application",
+  "author": "AttendFlow Enterprise",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev": "concurrently -n API,UI -c blue,cyan \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "electron:dev": "concurrently -n API,UI,DESKTOP -c blue,cyan,magenta \"npm run dev:backend\" \"npm run dev:frontend\" \"wait-on http://localhost:5173 http://localhost:4050/api/health && electron .\"",
+    "build:frontend": "npm --prefix frontend run build",
+    "build": "npm run build:frontend",
+    "start:desktop": "npm run build && electron . --production",
+    "desktop:dir": "npm run build && electron-builder --win --dir",
+    "desktop:build": "node scripts/desktop-build.mjs",
+    "desktop:release": "node scripts/desktop-build.mjs --release",
+    "db:init": "npm --prefix backend run db:init"
+  },
+  "build": {
+    "appId": "com.attendflow.enterprise",
+    "productName": "AttendFlow",
+    "copyright": "Copyright © 2026 AttendFlow Enterprise",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist_electron"
+    },
+    "files": [
+      "electron/**/*",
+      "frontend/dist/**/*",
+      "build/**/*",
+      "package.json",
+      "!**/*.map",
+      "!dist_electron*/**",
+      "!backend/**",
+      "!scripts/**",
+      "!frontend/src/**",
+      "!frontend/node_modules/**"
+    ],
+    "asar": true,
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://updates.attendflow.example/desktop/win"
+      }
+    ],
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "AttendFlow",
+      "artifactName": "AttendFlow-Setup.${ext}",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "AttendFlow-Portable.${ext}"
+    }
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "electron": "^34.0.0",
+    "electron-builder": "^25.1.8",
+    "wait-on": "^8.0.1"
+  },
+  "dependencies": {
+    "@azure/msal-browser": "^5.31.1",
+    "@azure/msal-react": "^5.9.0",
+    "electron-updater": "^6.8.11"
+  }
+}

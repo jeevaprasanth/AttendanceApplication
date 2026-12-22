@@ -1,0 +1,3116 @@
+{
+  "exportedAt": "2026-12-22T03:41:33.948Z",
+  "database": "CpscAttendanceDB",
+  "tables": {
+    "chat_attachments": [
+      {
+        "id": 3,
+        "message_id": 6,
+        "original_filename": "JEEVAPRASANTH-TIMESHEET.xlsx",
+        "stored_filename": "b625e1d9-45d8-4b85-9c84-932c9e8cf287.xlsx",
+        "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "file_size": 16729,
+        "storage_path": "2026-12/b625e1d9-45d8-4b85-9c84-932c9e8cf287.xlsx",
+        "created_at": "2026-12-15 11:03:51.388"
+      },
+      {
+        "id": 6,
+        "message_id": 12,
+        "original_filename": "JeevaprasanthResumeE (1).pdf",
+        "stored_filename": "0b9cd18c-16c2-44e0-bd25-390d7df82be6.pdf",
+        "mime_type": "application/pdf",
+        "file_size": 40789,
+        "storage_path": "2026-12/0b9cd18c-16c2-44e0-bd25-390d7df82be6.pdf",
+        "created_at": "2026-12-15 11:35:14.036"
+      },
+      {
+        "id": 7,
+        "message_id": 13,
+        "original_filename": "JeevaprasanthResumeE.pdf",
+        "stored_filename": "b4d38a72-ba95-4390-beb4-24f9b36ebaf7.pdf",
+        "mime_type": "application/pdf",
+        "file_size": 94564,
+        "storage_path": "2026-12/b4d38a72-ba95-4390-beb4-24f9b36ebaf7.pdf",
+        "created_at": "2026-12-15 11:36:46.595"
+      },
+      {
+        "id": 8,
+        "message_id": 28,
+        "original_filename": "JEEVAPRASANTH-TIMESHEET (1).xlsx",
+        "stored_filename": "5c8b2c7c-880e-4942-b538-cdd283faef75.xlsx",
+        "mime_type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "file_size": 16729,
+        "storage_path": "2026-12/5c8b2c7c-880e-4942-b538-cdd283faef75.xlsx",
+        "created_at": "2026-12-15 14:46:55.073"
+      },
+      {
+        "id": 9,
+        "message_id": 43,
+        "original_filename": "Designer.png",
+        "stored_filename": "56123cfb-b7b0-4a09-98fb-4ea4e0afd329.png",
+        "mime_type": "image/png",
+        "file_size": 2754295,
+        "storage_path": "2026-12/56123cfb-b7b0-4a09-98fb-4ea4e0afd329.png",
+        "created_at": "2026-12-15 14:59:56.826"
+      },
+      {
+        "id": 10,
+        "message_id": 46,
+        "original_filename": "Screenshot 2026-08-18 094141.png",
+        "stored_filename": "7df2d728-31f4-4c7d-9367-56f8e2e7dff8.png",
+        "mime_type": "image/png",
+        "file_size": 96057,
+        "storage_path": "2026-12/7df2d728-31f4-4c7d-9367-56f8e2e7dff8.png",
+        "created_at": "2026-12-15 15:13:40.496"
+      },
+      {
+        "id": 14,
+        "message_id": 403,
+        "original_filename": "deepseek_data-2026-08-03.zip",
+        "stored_filename": "e327c853-d87e-4edf-a629-b1858ff1f10a.zip",
+        "mime_type": "application/zip",
+        "file_size": 235144,
+        "storage_path": "2026-12/e327c853-d87e-4edf-a629-b1858ff1f10a.zip",
+        "created_at": "2026-12-17 09:18:45.037"
+      }
+    ],
+    "chat_call_participants": [
+      {
+        "id": 6,
+        "call_id": 3,
+        "user_id": 2,
+        "joined_at": "2026-12-16 11:09:12.130",
+        "left_at": "2026-12-16 11:09:18.018",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 7,
+        "call_id": 3,
+        "user_id": 6,
+        "joined_at": null,
+        "left_at": "2026-12-16 11:09:18.021",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 8,
+        "call_id": 3,
+        "user_id": 14,
+        "joined_at": null,
+        "left_at": "2026-12-16 11:09:18.021",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 9,
+        "call_id": 4,
+        "user_id": 2,
+        "joined_at": "2026-12-16 11:10:13.595",
+        "left_at": "2026-12-16 11:10:22.162",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 10,
+        "call_id": 4,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:10:19.152",
+        "left_at": "2026-12-16 11:10:22.162",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 12,
+        "call_id": 5,
+        "user_id": 2,
+        "joined_at": "2026-12-16 11:10:39.307",
+        "left_at": "2026-12-16 11:10:53.819",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 13,
+        "call_id": 5,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:10:50.356",
+        "left_at": "2026-12-16 11:10:53.819",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 15,
+        "call_id": 6,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:11:27.741",
+        "left_at": "2026-12-16 11:11:45.290",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 16,
+        "call_id": 6,
+        "user_id": 2,
+        "joined_at": null,
+        "left_at": "2026-12-16 11:11:45.290",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 17,
+        "call_id": 7,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:11:51.752",
+        "left_at": "2026-12-16 11:11:53.215",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 18,
+        "call_id": 7,
+        "user_id": 2,
+        "joined_at": null,
+        "left_at": "2026-12-16 11:11:53.215",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 19,
+        "call_id": 8,
+        "user_id": 2,
+        "joined_at": "2026-12-16 11:11:57.275",
+        "left_at": "2026-12-16 11:12:19.386",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 20,
+        "call_id": 8,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:11:59.467",
+        "left_at": "2026-12-16 11:12:19.386",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 22,
+        "call_id": 9,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:14:25.368",
+        "left_at": "2026-12-16 11:15:10.393",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 23,
+        "call_id": 9,
+        "user_id": 2,
+        "joined_at": null,
+        "left_at": "2026-12-16 11:15:10.393",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 24,
+        "call_id": 10,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:15:16.138",
+        "left_at": "2026-12-16 11:15:40.187",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 25,
+        "call_id": 10,
+        "user_id": 2,
+        "joined_at": "2026-12-16 11:15:17.729",
+        "left_at": "2026-12-16 11:15:40.187",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 27,
+        "call_id": 11,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:16:41.363",
+        "left_at": "2026-12-16 11:17:14.803",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 28,
+        "call_id": 11,
+        "user_id": 2,
+        "joined_at": "2026-12-16 11:16:44.012",
+        "left_at": "2026-12-16 11:17:14.803",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 50,
+        "call_id": 20,
+        "user_id": 6,
+        "joined_at": "2026-12-16 13:51:14.262",
+        "left_at": "2026-12-16 13:52:30.761",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 51,
+        "call_id": 20,
+        "user_id": 2,
+        "joined_at": "2026-12-16 13:51:19.712",
+        "left_at": "2026-12-16 13:52:30.761",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 53,
+        "call_id": 21,
+        "user_id": 2,
+        "joined_at": "2026-12-16 13:52:39.474",
+        "left_at": "2026-12-16 13:54:15.300",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 54,
+        "call_id": 21,
+        "user_id": 6,
+        "joined_at": "2026-12-16 13:52:46.831",
+        "left_at": "2026-12-16 13:54:15.300",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 56,
+        "call_id": 22,
+        "user_id": 14,
+        "joined_at": "2026-12-16 14:37:17.159",
+        "left_at": "2026-12-16 14:37:25.624",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 57,
+        "call_id": 22,
+        "user_id": 2,
+        "joined_at": "2026-12-16 14:37:21.972",
+        "left_at": "2026-12-16 14:37:25.624",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 59,
+        "call_id": 23,
+        "user_id": 14,
+        "joined_at": "2026-12-16 14:37:39.308",
+        "left_at": "2026-12-16 14:38:05.201",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 60,
+        "call_id": 23,
+        "user_id": 2,
+        "joined_at": "2026-12-16 14:37:42.751",
+        "left_at": "2026-12-16 14:38:05.201",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 62,
+        "call_id": 24,
+        "user_id": 14,
+        "joined_at": "2026-12-16 14:38:11.179",
+        "left_at": "2026-12-16 14:38:34.152",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 63,
+        "call_id": 24,
+        "user_id": 2,
+        "joined_at": "2026-12-16 14:38:16.793",
+        "left_at": "2026-12-16 14:38:34.152",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 64,
+        "call_id": 24,
+        "user_id": 6,
+        "joined_at": null,
+        "left_at": "2026-12-16 14:38:34.152",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 66,
+        "call_id": 25,
+        "user_id": 14,
+        "joined_at": "2026-12-16 14:38:42.140",
+        "left_at": "2026-12-16 14:41:42.289",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 67,
+        "call_id": 25,
+        "user_id": 2,
+        "joined_at": "2026-12-16 14:38:49.152",
+        "left_at": "2026-12-16 14:41:42.289",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 69,
+        "call_id": 26,
+        "user_id": 14,
+        "joined_at": "2026-12-16 14:43:47.571",
+        "left_at": "2026-12-16 14:43:56.462",
+        "participant_status": "JOINED"
+      },
+      {
+        "id": 70,
+        "call_id": 26,
+        "user_id": 2,
+        "joined_at": null,
+        "left_at": "2026-12-16 14:43:56.461",
+        "participant_status": "DECLINED"
+      },
+      {
+        "id": 71,
+        "call_id": 27,
+        "user_id": 2,
+        "joined_at": "2026-12-16 14:48:35.501",
+        "left_at": "2026-12-16 14:49:33.451",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 72,
+        "call_id": 27,
+        "user_id": 14,
+        "joined_at": "2026-12-16 14:48:40.184",
+        "left_at": "2026-12-16 14:49:33.451",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 74,
+        "call_id": 28,
+        "user_id": 2,
+        "joined_at": "2026-12-16 14:50:47.249",
+        "left_at": "2026-12-16 14:51:14.642",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 75,
+        "call_id": 28,
+        "user_id": 14,
+        "joined_at": "2026-12-16 14:50:54.029",
+        "left_at": "2026-12-16 14:51:14.642",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 77,
+        "call_id": 29,
+        "user_id": 2,
+        "joined_at": "2026-12-16 15:02:37.596",
+        "left_at": "2026-12-16 15:02:45.225",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 78,
+        "call_id": 29,
+        "user_id": 6,
+        "joined_at": null,
+        "left_at": "2026-12-16 15:02:45.225",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 79,
+        "call_id": 30,
+        "user_id": 2,
+        "joined_at": "2026-12-16 15:02:52.831",
+        "left_at": "2026-12-16 15:03:38.047",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 80,
+        "call_id": 30,
+        "user_id": 14,
+        "joined_at": "2026-12-16 15:03:17.082",
+        "left_at": "2026-12-16 15:03:38.047",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 87,
+        "call_id": 33,
+        "user_id": 2,
+        "joined_at": "2026-12-16 15:06:58.345",
+        "left_at": "2026-12-16 15:07:43.380",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 88,
+        "call_id": 33,
+        "user_id": 14,
+        "joined_at": null,
+        "left_at": "2026-12-16 15:07:43.380",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 89,
+        "call_id": 34,
+        "user_id": 14,
+        "joined_at": "2026-12-16 15:09:09.057",
+        "left_at": "2026-12-16 15:11:44.466",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 90,
+        "call_id": 34,
+        "user_id": 2,
+        "joined_at": "2026-12-16 15:09:13.482",
+        "left_at": "2026-12-16 15:11:44.466",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 92,
+        "call_id": 35,
+        "user_id": 2,
+        "joined_at": "2026-12-16 15:36:42.389",
+        "left_at": "2026-12-16 15:41:26.612",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 93,
+        "call_id": 35,
+        "user_id": 14,
+        "joined_at": "2026-12-16 15:36:45.998",
+        "left_at": "2026-12-16 15:41:26.612",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 95,
+        "call_id": 36,
+        "user_id": 14,
+        "joined_at": "2026-12-16 15:41:33.329",
+        "left_at": "2026-12-16 15:41:54.372",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 96,
+        "call_id": 36,
+        "user_id": 2,
+        "joined_at": null,
+        "left_at": "2026-12-16 15:41:54.372",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 97,
+        "call_id": 37,
+        "user_id": 14,
+        "joined_at": "2026-12-16 15:42:28.150",
+        "left_at": "2026-12-16 15:43:38.655",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 98,
+        "call_id": 37,
+        "user_id": 2,
+        "joined_at": "2026-12-16 15:42:31.791",
+        "left_at": "2026-12-16 15:43:38.655",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 100,
+        "call_id": 38,
+        "user_id": 14,
+        "joined_at": "2026-12-16 16:51:21.737",
+        "left_at": "2026-12-16 16:51:23.597",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 101,
+        "call_id": 38,
+        "user_id": 2,
+        "joined_at": null,
+        "left_at": "2026-12-16 16:51:23.597",
+        "participant_status": "MISSED"
+      },
+      {
+        "id": 102,
+        "call_id": 39,
+        "user_id": 14,
+        "joined_at": "2026-12-16 16:53:15.451",
+        "left_at": "2026-12-16 16:53:52.953",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 103,
+        "call_id": 39,
+        "user_id": 2,
+        "joined_at": "2026-12-16 16:53:26.807",
+        "left_at": "2026-12-16 16:53:52.953",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 105,
+        "call_id": 40,
+        "user_id": 14,
+        "joined_at": "2026-12-16 16:59:41.813",
+        "left_at": "2026-12-16 17:30:37.974",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 106,
+        "call_id": 40,
+        "user_id": 2,
+        "joined_at": null,
+        "left_at": "2026-12-16 17:30:37.973",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 107,
+        "call_id": 41,
+        "user_id": 2,
+        "joined_at": "2026-12-17 14:42:22.058",
+        "left_at": "2026-12-17 14:42:25.453",
+        "participant_status": "LEFT"
+      },
+      {
+        "id": 108,
+        "call_id": 41,
+        "user_id": 14,
+        "joined_at": null,
+        "left_at": "2026-12-17 14:42:25.453",
+        "participant_status": "MISSED"
+      }
+    ],
+    "chat_calls": [
+      {
+        "id": 3,
+        "conversation_id": 24,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": "attendflow-group-4-88f27f1c67",
+        "started_at": "2026-12-16 11:09:12.129",
+        "ended_at": "2026-12-16 11:09:18.020",
+        "created_at": "2026-12-16 11:09:12.129"
+      },
+      {
+        "id": 4,
+        "conversation_id": 2,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 11:10:19.151",
+        "ended_at": "2026-12-16 11:10:22.162",
+        "created_at": "2026-12-16 11:10:13.594"
+      },
+      {
+        "id": 5,
+        "conversation_id": 2,
+        "initiator_user_id": 2,
+        "call_type": "VIDEO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 11:10:50.356",
+        "ended_at": "2026-12-16 11:10:53.818",
+        "created_at": "2026-12-16 11:10:39.306"
+      },
+      {
+        "id": 6,
+        "conversation_id": 2,
+        "initiator_user_id": 6,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 11:11:45.289",
+        "created_at": "2026-12-16 11:11:27.740"
+      },
+      {
+        "id": 7,
+        "conversation_id": 2,
+        "initiator_user_id": 6,
+        "call_type": "VIDEO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 11:11:53.215",
+        "created_at": "2026-12-16 11:11:51.751"
+      },
+      {
+        "id": 8,
+        "conversation_id": 2,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 11:11:59.467",
+        "ended_at": "2026-12-16 11:12:19.385",
+        "created_at": "2026-12-16 11:11:57.275"
+      },
+      {
+        "id": 9,
+        "conversation_id": 2,
+        "initiator_user_id": 6,
+        "call_type": "AUDIO",
+        "call_status": "MISSED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 11:15:10.392",
+        "created_at": "2026-12-16 11:14:25.367"
+      },
+      {
+        "id": 10,
+        "conversation_id": 2,
+        "initiator_user_id": 6,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 11:15:17.728",
+        "ended_at": "2026-12-16 11:15:40.186",
+        "created_at": "2026-12-16 11:15:16.137"
+      },
+      {
+        "id": 11,
+        "conversation_id": 2,
+        "initiator_user_id": 6,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 11:16:44.012",
+        "ended_at": "2026-12-16 11:17:14.802",
+        "created_at": "2026-12-16 11:16:41.362"
+      },
+      {
+        "id": 20,
+        "conversation_id": 2,
+        "initiator_user_id": 6,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 13:51:19.712",
+        "ended_at": "2026-12-16 13:52:30.760",
+        "created_at": "2026-12-16 13:51:14.261"
+      },
+      {
+        "id": 21,
+        "conversation_id": 2,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 13:52:46.830",
+        "ended_at": "2026-12-16 13:54:15.299",
+        "created_at": "2026-12-16 13:52:39.473"
+      },
+      {
+        "id": 22,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 14:37:21.972",
+        "ended_at": "2026-12-16 14:37:25.623",
+        "created_at": "2026-12-16 14:37:17.159"
+      },
+      {
+        "id": 23,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 14:37:42.751",
+        "ended_at": "2026-12-16 14:38:05.199",
+        "created_at": "2026-12-16 14:37:39.307"
+      },
+      {
+        "id": 24,
+        "conversation_id": 24,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": "attendflow-group-4-7e8321d430",
+        "started_at": "2026-12-16 14:38:11.178",
+        "ended_at": "2026-12-16 14:38:34.151",
+        "created_at": "2026-12-16 14:38:11.178"
+      },
+      {
+        "id": 25,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 14:38:49.150",
+        "ended_at": "2026-12-16 14:41:42.288",
+        "created_at": "2026-12-16 14:38:42.140"
+      },
+      {
+        "id": 26,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "DECLINED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 14:43:56.462",
+        "created_at": "2026-12-16 14:43:47.570"
+      },
+      {
+        "id": 27,
+        "conversation_id": 6,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 14:48:40.183",
+        "ended_at": "2026-12-16 14:49:33.449",
+        "created_at": "2026-12-16 14:48:35.499"
+      },
+      {
+        "id": 28,
+        "conversation_id": 6,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 14:50:54.028",
+        "ended_at": "2026-12-16 14:51:14.642",
+        "created_at": "2026-12-16 14:50:47.248"
+      },
+      {
+        "id": 29,
+        "conversation_id": 2,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "MISSED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 15:02:45.224",
+        "created_at": "2026-12-16 15:02:37.595"
+      },
+      {
+        "id": 30,
+        "conversation_id": 6,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 15:03:17.081",
+        "ended_at": "2026-12-16 15:03:38.046",
+        "created_at": "2026-12-16 15:02:52.831"
+      },
+      {
+        "id": 33,
+        "conversation_id": 6,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "MISSED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 15:07:43.379",
+        "created_at": "2026-12-16 15:06:58.344"
+      },
+      {
+        "id": 34,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 15:09:13.482",
+        "ended_at": "2026-12-16 15:11:44.465",
+        "created_at": "2026-12-16 15:09:09.056"
+      },
+      {
+        "id": 35,
+        "conversation_id": 6,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 15:36:45.998",
+        "ended_at": "2026-12-16 15:41:26.611",
+        "created_at": "2026-12-16 15:36:42.388"
+      },
+      {
+        "id": 36,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "MISSED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 15:41:54.372",
+        "created_at": "2026-12-16 15:41:33.329"
+      },
+      {
+        "id": 37,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 15:42:31.790",
+        "ended_at": "2026-12-16 15:43:38.654",
+        "created_at": "2026-12-16 15:42:28.149"
+      },
+      {
+        "id": 38,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "MISSED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 16:51:23.596",
+        "created_at": "2026-12-16 16:51:21.736"
+      },
+      {
+        "id": 39,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "ENDED",
+        "sfu_room_name": null,
+        "started_at": "2026-12-16 16:53:26.806",
+        "ended_at": "2026-12-16 16:53:52.951",
+        "created_at": "2026-12-16 16:53:15.451"
+      },
+      {
+        "id": 40,
+        "conversation_id": 6,
+        "initiator_user_id": 14,
+        "call_type": "AUDIO",
+        "call_status": "CANCELLED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-16 17:30:37.973",
+        "created_at": "2026-12-16 16:59:41.812"
+      },
+      {
+        "id": 41,
+        "conversation_id": 6,
+        "initiator_user_id": 2,
+        "call_type": "AUDIO",
+        "call_status": "CANCELLED",
+        "sfu_room_name": null,
+        "started_at": null,
+        "ended_at": "2026-12-17 14:42:25.452",
+        "created_at": "2026-12-17 14:42:22.058"
+      }
+    ],
+    "chat_conversation_preferences": [],
+    "chat_conversations": [
+      {
+        "id": 2,
+        "conversation_type": "PRIVATE",
+        "pair_key": "2:6",
+        "created_at": "2026-12-15 11:02:42.985",
+        "updated_at": "2026-12-16 15:05:46.506"
+      },
+      {
+        "id": 6,
+        "conversation_type": "PRIVATE",
+        "pair_key": "2:14",
+        "created_at": "2026-12-15 14:13:00.960",
+        "updated_at": "2026-12-18 09:19:33.723"
+      },
+      {
+        "id": 7,
+        "conversation_type": "PRIVATE",
+        "pair_key": "6:14",
+        "created_at": "2026-12-15 14:45:35.069",
+        "updated_at": "2026-12-15 14:45:35.069"
+      },
+      {
+        "id": 24,
+        "conversation_type": "GROUP",
+        "pair_key": null,
+        "created_at": "2026-12-16 11:05:39.806",
+        "updated_at": "2026-12-16 11:36:37.980"
+      },
+      {
+        "id": 33,
+        "conversation_type": "SELF",
+        "pair_key": "self:14",
+        "created_at": "2026-12-16 17:29:42.281",
+        "updated_at": "2026-12-16 17:29:42.281"
+      },
+      {
+        "id": 34,
+        "conversation_type": "SELF",
+        "pair_key": "self:2",
+        "created_at": "2026-12-16 17:30:06.928",
+        "updated_at": "2026-12-16 17:30:06.928"
+      }
+    ],
+    "chat_group_members": [
+      {
+        "id": 11,
+        "group_id": 4,
+        "user_id": 2,
+        "joined_at": "2026-12-16 11:05:39.808",
+        "left_at": "2026-12-16 14:53:06.088",
+        "removed_by": 2
+      },
+      {
+        "id": 12,
+        "group_id": 4,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:05:39.809",
+        "left_at": "2026-12-16 11:24:07.261",
+        "removed_by": 6
+      },
+      {
+        "id": 13,
+        "group_id": 4,
+        "user_id": 14,
+        "joined_at": "2026-12-16 11:05:39.810",
+        "left_at": "2026-12-16 14:53:06.088",
+        "removed_by": 2
+      },
+      {
+        "id": 14,
+        "group_id": 4,
+        "user_id": 6,
+        "joined_at": "2026-12-16 11:24:46.374",
+        "left_at": "2026-12-16 14:53:06.088",
+        "removed_by": 2
+      }
+    ],
+    "chat_groups": [
+      {
+        "id": 4,
+        "conversation_id": 24,
+        "group_name": "CPSC Teams",
+        "description": null,
+        "owner_user_id": 2,
+        "group_avatar_path": null,
+        "created_at": "2026-12-16 11:05:39.806",
+        "updated_at": "2026-12-16 14:53:06.087",
+        "deleted_at": "2026-12-16 14:53:06.087"
+      }
+    ],
+    "chat_message_reactions": [
+      {
+        "id": 12,
+        "message_id": 28,
+        "user_id": 14,
+        "emoji": "👍",
+        "created_at": "2026-12-15 14:48:47.440"
+      },
+      {
+        "id": 13,
+        "message_id": 37,
+        "user_id": 2,
+        "emoji": "😂",
+        "created_at": "2026-12-15 14:52:56.512"
+      },
+      {
+        "id": 14,
+        "message_id": 39,
+        "user_id": 2,
+        "emoji": "😂",
+        "created_at": "2026-12-15 14:55:43.515"
+      },
+      {
+        "id": 15,
+        "message_id": 52,
+        "user_id": 14,
+        "emoji": "👍",
+        "created_at": "2026-12-15 16:49:08.416"
+      },
+      {
+        "id": 22,
+        "message_id": 342,
+        "user_id": 2,
+        "emoji": "👍",
+        "created_at": "2026-12-16 09:32:51.838"
+      },
+      {
+        "id": 24,
+        "message_id": 343,
+        "user_id": 14,
+        "emoji": "👏",
+        "created_at": "2026-12-16 09:35:41.351"
+      },
+      {
+        "id": 30,
+        "message_id": 362,
+        "user_id": 2,
+        "emoji": "👍",
+        "created_at": "2026-12-16 10:53:24.539"
+      },
+      {
+        "id": 33,
+        "message_id": 368,
+        "user_id": 6,
+        "emoji": "👍",
+        "created_at": "2026-12-16 11:38:58.023"
+      }
+    ],
+    "chat_message_receipts": [
+      {
+        "id": 4,
+        "message_id": 4,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 11:03:32.160",
+        "read_at": "2026-12-15 11:03:32.160"
+      },
+      {
+        "id": 5,
+        "message_id": 5,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 11:03:32.160",
+        "read_at": "2026-12-15 11:03:32.160"
+      },
+      {
+        "id": 6,
+        "message_id": 6,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-15 11:04:42.494",
+        "read_at": "2026-12-15 11:04:42.494"
+      },
+      {
+        "id": 7,
+        "message_id": 7,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-15 11:04:42.494",
+        "read_at": "2026-12-15 11:04:42.494"
+      },
+      {
+        "id": 11,
+        "message_id": 11,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 11:35:41.450",
+        "read_at": "2026-12-15 11:35:41.450"
+      },
+      {
+        "id": 12,
+        "message_id": 12,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 11:35:41.450",
+        "read_at": "2026-12-15 11:35:41.450"
+      },
+      {
+        "id": 13,
+        "message_id": 13,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-15 11:37:47.875",
+        "read_at": "2026-12-15 11:37:47.875"
+      },
+      {
+        "id": 14,
+        "message_id": 14,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 11:37:54.511",
+        "read_at": "2026-12-15 11:38:19.489"
+      },
+      {
+        "id": 17,
+        "message_id": 17,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-15 11:45:38.305",
+        "read_at": "2026-12-15 11:46:29.483"
+      },
+      {
+        "id": 18,
+        "message_id": 18,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 11:59:35.154",
+        "read_at": "2026-12-15 11:59:52.277"
+      },
+      {
+        "id": 19,
+        "message_id": 19,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 12:11:57.603",
+        "read_at": "2026-12-15 12:12:18.288"
+      },
+      {
+        "id": 20,
+        "message_id": 20,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-15 12:12:52.621",
+        "read_at": "2026-12-15 12:13:03.743"
+      },
+      {
+        "id": 21,
+        "message_id": 21,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-15 12:16:51.848",
+        "read_at": "2026-12-15 12:17:12.411"
+      },
+      {
+        "id": 22,
+        "message_id": 22,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 12:22:20.567",
+        "read_at": "2026-12-15 12:24:42.161"
+      },
+      {
+        "id": 24,
+        "message_id": 24,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 12:30:42.802",
+        "read_at": "2026-12-15 12:32:06.086"
+      },
+      {
+        "id": 25,
+        "message_id": 25,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 14:12:52.139",
+        "read_at": "2026-12-15 14:12:52.139"
+      },
+      {
+        "id": 26,
+        "message_id": 26,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 14:46:24.363",
+        "read_at": "2026-12-15 14:46:24.363"
+      },
+      {
+        "id": 27,
+        "message_id": 27,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:46:29.064",
+        "read_at": "2026-12-15 14:46:29.065"
+      },
+      {
+        "id": 28,
+        "message_id": 28,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:46:55.084",
+        "read_at": "2026-12-15 14:46:55.085"
+      },
+      {
+        "id": 29,
+        "message_id": 29,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 14:47:17.116",
+        "read_at": "2026-12-15 14:47:17.116"
+      },
+      {
+        "id": 30,
+        "message_id": 30,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:48:28.216",
+        "read_at": "2026-12-15 14:48:28.216"
+      },
+      {
+        "id": 31,
+        "message_id": 31,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 14:51:33.862",
+        "read_at": "2026-12-15 14:51:33.862"
+      },
+      {
+        "id": 32,
+        "message_id": 32,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:51:40.571",
+        "read_at": "2026-12-15 14:51:40.571"
+      },
+      {
+        "id": 33,
+        "message_id": 33,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:52:06.305",
+        "read_at": "2026-12-15 14:52:24.014"
+      },
+      {
+        "id": 34,
+        "message_id": 34,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:52:21.704",
+        "read_at": "2026-12-15 14:52:24.014"
+      },
+      {
+        "id": 35,
+        "message_id": 35,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 14:52:42.069",
+        "read_at": "2026-12-15 14:52:42.072"
+      },
+      {
+        "id": 36,
+        "message_id": 36,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:52:50.714",
+        "read_at": "2026-12-15 14:52:50.715"
+      },
+      {
+        "id": 37,
+        "message_id": 37,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 14:52:52.444",
+        "read_at": "2026-12-15 14:52:52.445"
+      },
+      {
+        "id": 38,
+        "message_id": 38,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:53:18.793",
+        "read_at": "2026-12-15 14:54:25.619"
+      },
+      {
+        "id": 39,
+        "message_id": 39,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 14:54:50.075",
+        "read_at": "2026-12-15 14:55:11.581"
+      },
+      {
+        "id": 40,
+        "message_id": 40,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 14:55:03.950",
+        "read_at": "2026-12-15 14:55:11.581"
+      },
+      {
+        "id": 41,
+        "message_id": 41,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:55:22.159",
+        "read_at": "2026-12-15 14:55:26.345"
+      },
+      {
+        "id": 42,
+        "message_id": 42,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:57:40.349",
+        "read_at": "2026-12-15 16:45:07.736"
+      },
+      {
+        "id": 43,
+        "message_id": 43,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 14:59:56.837",
+        "read_at": "2026-12-15 16:45:07.736"
+      },
+      {
+        "id": 44,
+        "message_id": 44,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-15 15:06:34.419",
+        "read_at": "2026-12-15 15:06:34.419"
+      },
+      {
+        "id": 45,
+        "message_id": 45,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 15:11:37.356",
+        "read_at": "2026-12-15 16:45:07.736"
+      },
+      {
+        "id": 46,
+        "message_id": 46,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 15:13:40.516",
+        "read_at": "2026-12-15 15:22:13.132"
+      },
+      {
+        "id": 49,
+        "message_id": 49,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 09:51:02.844",
+        "read_at": "2026-12-16 09:51:13.538"
+      },
+      {
+        "id": 50,
+        "message_id": 50,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 16:33:51.904",
+        "read_at": "2026-12-15 16:45:07.736"
+      },
+      {
+        "id": 51,
+        "message_id": 51,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 16:45:28.688",
+        "read_at": "2026-12-15 16:45:53.247"
+      },
+      {
+        "id": 52,
+        "message_id": 52,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 16:48:20.515",
+        "read_at": "2026-12-15 16:48:58.876"
+      },
+      {
+        "id": 76,
+        "message_id": 76,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 09:51:02.844",
+        "read_at": "2026-12-16 09:51:13.538"
+      },
+      {
+        "id": 77,
+        "message_id": 77,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 09:51:02.844",
+        "read_at": "2026-12-16 09:51:13.538"
+      },
+      {
+        "id": 101,
+        "message_id": 101,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 17:18:55.685",
+        "read_at": "2026-12-15 17:18:55.687"
+      },
+      {
+        "id": 102,
+        "message_id": 102,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-15 17:20:46.469",
+        "read_at": "2026-12-15 17:20:59.768"
+      },
+      {
+        "id": 103,
+        "message_id": 103,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 17:21:34.559",
+        "read_at": "2026-12-15 17:21:36.989"
+      },
+      {
+        "id": 104,
+        "message_id": 104,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 17:22:14.468",
+        "read_at": "2026-12-15 17:22:19.328"
+      },
+      {
+        "id": 105,
+        "message_id": 105,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 17:23:43.089",
+        "read_at": "2026-12-15 17:30:47.224"
+      },
+      {
+        "id": 335,
+        "message_id": 335,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 09:51:02.844",
+        "read_at": "2026-12-16 09:51:13.538"
+      },
+      {
+        "id": 336,
+        "message_id": 336,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-15 17:37:00.052",
+        "read_at": "2026-12-16 09:10:50.265"
+      },
+      {
+        "id": 337,
+        "message_id": 337,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 09:51:02.844",
+        "read_at": "2026-12-16 09:51:13.538"
+      },
+      {
+        "id": 338,
+        "message_id": 338,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 09:51:02.844",
+        "read_at": "2026-12-16 09:51:13.538"
+      },
+      {
+        "id": 339,
+        "message_id": 339,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 09:29:59.743",
+        "read_at": "2026-12-16 09:31:02.998"
+      },
+      {
+        "id": 340,
+        "message_id": 340,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-16 09:31:23.637",
+        "read_at": "2026-12-16 09:31:27.447"
+      },
+      {
+        "id": 341,
+        "message_id": 341,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 09:31:47.838",
+        "read_at": "2026-12-16 09:32:31.620"
+      },
+      {
+        "id": 342,
+        "message_id": 342,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 09:32:06.505",
+        "read_at": "2026-12-16 09:32:31.620"
+      },
+      {
+        "id": 343,
+        "message_id": 343,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-16 09:34:16.671",
+        "read_at": "2026-12-16 09:35:31.294"
+      },
+      {
+        "id": 344,
+        "message_id": 344,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 09:51:38.914",
+        "read_at": "2026-12-16 10:08:48.549"
+      },
+      {
+        "id": 361,
+        "message_id": 356,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 10:51:33.835",
+        "read_at": "2026-12-16 10:52:38.439"
+      },
+      {
+        "id": 362,
+        "message_id": 357,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 10:51:58.635",
+        "read_at": "2026-12-16 10:52:38.439"
+      },
+      {
+        "id": 363,
+        "message_id": 358,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 10:52:10.012",
+        "read_at": "2026-12-16 10:52:38.439"
+      },
+      {
+        "id": 364,
+        "message_id": 359,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 10:52:22.036",
+        "read_at": "2026-12-16 10:52:38.439"
+      },
+      {
+        "id": 365,
+        "message_id": 360,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 10:52:24.181",
+        "read_at": "2026-12-16 10:52:38.439"
+      },
+      {
+        "id": 366,
+        "message_id": 361,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 10:52:30.774",
+        "read_at": "2026-12-16 10:52:38.439"
+      },
+      {
+        "id": 367,
+        "message_id": 362,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 10:52:57.890",
+        "read_at": "2026-12-16 10:53:15.892"
+      },
+      {
+        "id": 368,
+        "message_id": 363,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 10:54:51.059",
+        "read_at": "2026-12-16 10:57:37.670"
+      },
+      {
+        "id": 369,
+        "message_id": 364,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 10:56:48.813",
+        "read_at": "2026-12-16 10:57:37.670"
+      },
+      {
+        "id": 370,
+        "message_id": 365,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 10:57:47.603",
+        "read_at": "2026-12-16 10:57:58.181"
+      },
+      {
+        "id": 371,
+        "message_id": 366,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 11:02:00.180",
+        "read_at": "2026-12-16 11:10:08.034"
+      },
+      {
+        "id": 372,
+        "message_id": 367,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 11:25:04.607",
+        "read_at": "2026-12-16 11:25:08.297"
+      },
+      {
+        "id": 373,
+        "message_id": 367,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-16 12:15:09.222",
+        "read_at": "2026-12-16 14:36:51.672"
+      },
+      {
+        "id": 374,
+        "message_id": 368,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 11:36:37.991",
+        "read_at": "2026-12-16 11:36:42.582"
+      },
+      {
+        "id": 375,
+        "message_id": 368,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-16 12:15:09.222",
+        "read_at": "2026-12-16 14:36:51.672"
+      },
+      {
+        "id": 384,
+        "message_id": 383,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 12:27:21.066",
+        "read_at": "2026-12-16 12:28:49.271"
+      },
+      {
+        "id": 385,
+        "message_id": 384,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 12:29:29.938",
+        "read_at": "2026-12-16 12:29:57.346"
+      },
+      {
+        "id": 386,
+        "message_id": 385,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 12:30:03.280",
+        "read_at": "2026-12-16 12:30:05.352"
+      },
+      {
+        "id": 387,
+        "message_id": 386,
+        "recipient_id": 6,
+        "delivered_at": "2026-12-16 12:30:19.882",
+        "read_at": "2026-12-16 13:50:26.982"
+      },
+      {
+        "id": 388,
+        "message_id": 387,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 15:04:40.855",
+        "read_at": "2026-12-16 15:04:49.973"
+      },
+      {
+        "id": 391,
+        "message_id": 391,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-16 15:36:04.988",
+        "read_at": "2026-12-16 15:36:08.900"
+      },
+      {
+        "id": 392,
+        "message_id": 392,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 15:36:11.316",
+        "read_at": "2026-12-16 15:36:11.320"
+      },
+      {
+        "id": 393,
+        "message_id": 393,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 15:36:18.240",
+        "read_at": "2026-12-16 15:36:18.241"
+      },
+      {
+        "id": 394,
+        "message_id": 394,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-16 15:36:23.173",
+        "read_at": "2026-12-16 15:36:23.173"
+      },
+      {
+        "id": 395,
+        "message_id": 395,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 15:36:28.415",
+        "read_at": "2026-12-16 15:36:28.418"
+      },
+      {
+        "id": 396,
+        "message_id": 396,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-16 15:42:03.078",
+        "read_at": "2026-12-16 15:42:09.689"
+      },
+      {
+        "id": 397,
+        "message_id": 397,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 15:42:15.567",
+        "read_at": "2026-12-16 15:42:20.346"
+      },
+      {
+        "id": 398,
+        "message_id": 398,
+        "recipient_id": 14,
+        "delivered_at": "2026-12-16 15:42:26.456",
+        "read_at": "2026-12-16 15:42:26.457"
+      },
+      {
+        "id": 399,
+        "message_id": 399,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 15:44:19.651",
+        "read_at": "2026-12-16 15:44:19.660"
+      },
+      {
+        "id": 400,
+        "message_id": 400,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 15:54:38.542",
+        "read_at": "2026-12-16 16:53:10.112"
+      },
+      {
+        "id": 401,
+        "message_id": 401,
+        "recipient_id": 2,
+        "delivered_at": "2026-12-16 15:58:44.814",
+        "read_at": "2026-12-16 16:53:10.112"
+      },
+      {
+        "id": 402,
+        "message_id": 403,
+        "recipient_id": 14,
+        "delivered_at": null,
+        "read_at": null
+      },
+      {
+        "id": 403,
+        "message_id": 404,
+        "recipient_id": 14,
+        "delivered_at": null,
+        "read_at": null
+      },
+      {
+        "id": 404,
+        "message_id": 405,
+        "recipient_id": 14,
+        "delivered_at": null,
+        "read_at": null
+      }
+    ],
+    "chat_messages": [
+      {
+        "id": 4,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "Hi bro",
+        "client_message_id": "50bbd119-d259-42ea-bbb6-16ca5a2fd30f",
+        "created_at": "2026-12-15 11:02:51.275",
+        "updated_at": "2026-12-15 11:02:51.275",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 5,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "howare your",
+        "client_message_id": "4e7e0f11-e5e9-4466-ba0b-15b8db4d66a5",
+        "created_at": "2026-12-15 11:03:01.488",
+        "updated_at": "2026-12-15 11:03:01.488",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 6,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "FILE",
+        "message_text": null,
+        "client_message_id": "0c843c5f-1927-43d5-b050-c86649fff4ad",
+        "created_at": "2026-12-15 11:03:51.387",
+        "updated_at": "2026-12-15 11:03:51.387",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 7,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "👍",
+        "client_message_id": "48dc9caf-a799-44a7-b56e-15453b8cab27",
+        "created_at": "2026-12-15 11:04:12.658",
+        "updated_at": "2026-12-15 11:04:12.658",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 11,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "hi this jeeva",
+        "client_message_id": "859dc400-5dba-4137-b247-579df79e7d6a",
+        "created_at": "2026-12-15 11:30:51.013",
+        "updated_at": "2026-12-15 11:49:41.291",
+        "deleted_at": null,
+        "edited_at": "2026-12-15 11:49:41.291"
+      },
+      {
+        "id": 12,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "MIXED",
+        "message_text": "This is my resume",
+        "client_message_id": "3c92369a-8cf2-442d-af78-34b76b954565",
+        "created_at": "2026-12-15 11:35:14.035",
+        "updated_at": "2026-12-15 11:35:14.035",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 13,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "FILE",
+        "message_text": null,
+        "client_message_id": "a7a72a38-c0c2-46fd-b621-4e70cafce5fd",
+        "created_at": "2026-12-15 11:36:46.595",
+        "updated_at": "2026-12-15 11:36:46.595",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 14,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": null,
+        "client_message_id": "2bb1723d-ef59-44fd-b088-98f7e5678130",
+        "created_at": "2026-12-15 11:37:54.500",
+        "updated_at": "2026-12-15 11:58:42.086",
+        "deleted_at": "2026-12-15 11:58:42.086",
+        "edited_at": null
+      },
+      {
+        "id": 17,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "how to start the application",
+        "client_message_id": "ad7bad82-2c13-41db-9e25-bafc6a0e2f18",
+        "created_at": "2026-12-15 11:45:38.290",
+        "updated_at": "2026-12-15 11:45:38.290",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 18,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "memes",
+        "client_message_id": "fad9a80a-f1ed-4d84-8275-f8c546b2d965",
+        "created_at": "2026-12-15 11:59:35.139",
+        "updated_at": "2026-12-15 11:59:35.139",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 19,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "why did not going the msg",
+        "client_message_id": "5d85b350-786c-48bd-9896-769943f68e3a",
+        "created_at": "2026-12-15 12:11:57.595",
+        "updated_at": "2026-12-15 12:11:57.595",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 20,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "because backend connection issue",
+        "client_message_id": "c8fb85b7-8832-42b9-96f1-747283829ac0",
+        "created_at": "2026-12-15 12:12:52.611",
+        "updated_at": "2026-12-15 12:12:52.611",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 21,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "how is going on project",
+        "client_message_id": "dfe07056-f4d9-4477-aea1-6d5227c7430a",
+        "created_at": "2026-12-15 12:16:51.837",
+        "updated_at": "2026-12-15 12:16:51.837",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 22,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "🦁",
+        "client_message_id": "f1512d1d-c545-4d1f-9fa7-4743c1207ce4",
+        "created_at": "2026-12-15 12:22:20.546",
+        "updated_at": "2026-12-15 12:22:20.546",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 24,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "kya",
+        "client_message_id": "f3c68438-22c2-4c9b-988d-e8de2b878a98",
+        "created_at": "2026-12-15 12:30:19.444",
+        "updated_at": "2026-12-15 12:30:19.444",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 25,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "hi",
+        "client_message_id": "0fa78167-5384-4456-9b61-1bc6210c40b7",
+        "created_at": "2026-12-15 13:54:39.938",
+        "updated_at": "2026-12-15 13:54:39.938",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 26,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "Hi",
+        "client_message_id": "f246805f-6327-4510-a01a-9c36f70b80a9",
+        "created_at": "2026-12-15 14:45:46.334",
+        "updated_at": "2026-12-15 14:45:46.334",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 27,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "hi bro",
+        "client_message_id": "23bca48a-acf3-4600-9753-7250543c983c",
+        "created_at": "2026-12-15 14:46:29.053",
+        "updated_at": "2026-12-15 14:46:29.053",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 28,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "FILE",
+        "message_text": null,
+        "client_message_id": "2bda7b54-287a-4d01-875d-3581045ab573",
+        "created_at": "2026-12-15 14:46:55.072",
+        "updated_at": "2026-12-15 14:46:55.072",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 29,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "hii",
+        "client_message_id": "0ef62e16-ea77-44e2-a67b-ae9a7ce564f7",
+        "created_at": "2026-12-15 14:47:17.106",
+        "updated_at": "2026-12-15 14:47:17.106",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 30,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "teek hai",
+        "client_message_id": "c186f447-adad-4b69-a9ea-68866ac5d1b7",
+        "created_at": "2026-12-15 14:47:36.897",
+        "updated_at": "2026-12-15 14:47:36.897",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 31,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "employee is typing nu kamikuthu mela",
+        "client_message_id": "da995f82-2488-484e-9e3a-20f3d9584b33",
+        "created_at": "2026-12-15 14:51:22.925",
+        "updated_at": "2026-12-15 14:51:22.925",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 32,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "teek hai bro",
+        "client_message_id": "d05abd9a-ee13-42e4-b3b0-1710c27ded06",
+        "created_at": "2026-12-15 14:51:40.561",
+        "updated_at": "2026-12-15 14:51:40.561",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 33,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "okay application close pannirunga",
+        "client_message_id": "42f9c9fe-824b-4eb9-a2a0-588872208b71",
+        "created_at": "2026-12-15 14:52:06.289",
+        "updated_at": "2026-12-15 14:52:06.289",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 34,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "inime ethathu solrathuna ithula sollunga enaku teek hai",
+        "client_message_id": "4a25c6a5-d7b3-4a41-8d52-5986b81d89c6",
+        "created_at": "2026-12-15 14:52:21.694",
+        "updated_at": "2026-12-15 14:52:21.694",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 35,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "😑",
+        "client_message_id": "ebba5f0b-23c4-47e3-8390-00905726bf9d",
+        "created_at": "2026-12-15 14:52:42.055",
+        "updated_at": "2026-12-15 14:52:42.055",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 36,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "why bro",
+        "client_message_id": "41af941a-b6c7-4b19-aeb0-23bbb1873cc5",
+        "created_at": "2026-12-15 14:52:50.703",
+        "updated_at": "2026-12-15 14:52:50.703",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 37,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "✌️",
+        "client_message_id": "998eaa14-8e17-4471-9a81-a78540550cbf",
+        "created_at": "2026-12-15 14:52:52.434",
+        "updated_at": "2026-12-15 14:52:52.434",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 38,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "ethathu perusa type pannunga enaku",
+        "client_message_id": "3f457f9e-0aca-453d-a52f-1a0446fbba4d",
+        "created_at": "2026-12-15 14:53:18.783",
+        "updated_at": "2026-12-15 14:53:18.783",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 39,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "I mistakenly selected \"NO\" instead of \"YES\" regarding studying Tamil from 1st to 8th standard.\n\nI studied Tamil as a subject throughout these classes.\n\nPlease find attached my application copy and 10th marksheet for verification.\n\nKindly consider my request and allow the necessary correction.",
+        "client_message_id": "a1d348f0-b8b3-4fcb-b006-872330a5f4f4",
+        "created_at": "2026-12-15 14:54:50.064",
+        "updated_at": "2026-12-15 14:54:50.064",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 40,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "okiee\\",
+        "client_message_id": "c1bf23d7-0775-4859-b459-ef7c0a33e255",
+        "created_at": "2026-12-15 14:55:03.939",
+        "updated_at": "2026-12-15 14:55:03.939",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 41,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "teek hai bhari",
+        "client_message_id": "a6891507-1ae3-4a4f-be17-0c5163973d50",
+        "created_at": "2026-12-15 14:55:22.144",
+        "updated_at": "2026-12-15 14:55:22.144",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 42,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "file ethathu oru 100 MB kulla irundha send panunga",
+        "client_message_id": "9dc09abf-8931-431e-9bc4-40fda08ec2d1",
+        "created_at": "2026-12-15 14:57:40.334",
+        "updated_at": "2026-12-15 14:57:40.334",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 43,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "IMAGE",
+        "message_text": null,
+        "client_message_id": "313e145e-dd2c-45e2-9d8e-8e70d204e114",
+        "created_at": "2026-12-15 14:59:56.825",
+        "updated_at": "2026-12-15 14:59:56.825",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 44,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "kya hua",
+        "client_message_id": "02b22ccd-f868-4709-afb5-41f28b86e497",
+        "created_at": "2026-12-15 15:02:31.916",
+        "updated_at": "2026-12-15 15:02:31.916",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 45,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "bhai",
+        "client_message_id": "33ac6c99-9cea-4f74-84a2-1872c0689628",
+        "created_at": "2026-12-15 15:11:37.345",
+        "updated_at": "2026-12-15 15:11:37.345",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 46,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "IMAGE",
+        "message_text": null,
+        "client_message_id": "2e2ca04b-72ac-432c-a9fe-90ce419452b0",
+        "created_at": "2026-12-15 15:13:40.496",
+        "updated_at": "2026-12-15 15:13:40.496",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 49,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "thod",
+        "client_message_id": "c8d48d14-ba23-45a9-bf6a-a865ccb84981",
+        "created_at": "2026-12-15 15:26:43.814",
+        "updated_at": "2026-12-15 15:26:43.814",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 50,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "are bhai",
+        "client_message_id": "b5f9ba16-2355-4863-b02b-a3c5fb0d21ca",
+        "created_at": "2026-12-15 16:33:51.888",
+        "updated_at": "2026-12-15 16:33:51.888",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 51,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "h",
+        "client_message_id": "250eacbc-bf07-4117-b9be-e0ee33b932c5",
+        "created_at": "2026-12-15 16:45:16.691",
+        "updated_at": "2026-12-15 16:45:16.691",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 52,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "Hi bro",
+        "client_message_id": "1c219454-8318-4292-b236-17a80a558ba9",
+        "created_at": "2026-12-15 16:48:20.503",
+        "updated_at": "2026-12-15 16:48:20.503",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 76,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "dai report send pannu",
+        "client_message_id": "6db3464f-613d-455f-8d5d-61f84cca015d",
+        "created_at": "2026-12-15 17:01:35.473",
+        "updated_at": "2026-12-15 17:01:35.473",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 77,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "its very urgent'",
+        "client_message_id": "22f2ba50-5d29-4993-a55b-13238bd3dcf3",
+        "created_at": "2026-12-15 17:01:41.543",
+        "updated_at": "2026-12-15 17:01:41.543",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 101,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "kya hua",
+        "client_message_id": "9af62ccb-a070-4748-99b5-5dce9b2fe43c",
+        "created_at": "2026-12-15 17:18:55.670",
+        "updated_at": "2026-12-15 17:18:55.670",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 102,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "🙄",
+        "client_message_id": "be2c15f5-239d-4e6a-948d-bd0bc2e9b79d",
+        "created_at": "2026-12-15 17:19:12.371",
+        "updated_at": "2026-12-15 17:19:12.371",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 103,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "bolo bhai",
+        "client_message_id": "e3266b8d-56ab-4746-b9f3-6a52a79d018a",
+        "created_at": "2026-12-15 17:21:34.546",
+        "updated_at": "2026-12-15 17:21:34.546",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 104,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "bro iniku konjam nerathula polam",
+        "client_message_id": "f6084179-bd91-4d97-9755-b3ffd095201d",
+        "created_at": "2026-12-15 17:22:14.457",
+        "updated_at": "2026-12-15 17:22:14.457",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 105,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "bro",
+        "client_message_id": "f300835e-cce4-4cc1-90e0-ee44c58bec91",
+        "created_at": "2026-12-15 17:23:43.078",
+        "updated_at": "2026-12-15 17:23:43.078",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 335,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "hi this is jeeva",
+        "client_message_id": "66456b72-dbc1-4f81-a7df-0274aa4d8402",
+        "created_at": "2026-12-15 17:34:42.789",
+        "updated_at": "2026-12-15 17:34:42.789",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 336,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "😎😎",
+        "client_message_id": "8f33b97d-57dd-4f0e-9eb0-e1c51e5be1eb",
+        "created_at": "2026-12-15 17:37:00.040",
+        "updated_at": "2026-12-15 17:37:00.040",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 337,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "😎😎",
+        "client_message_id": "67fff54e-30c5-4b5d-bdfc-763f94623fac",
+        "created_at": "2026-12-15 17:40:01.404",
+        "updated_at": "2026-12-15 17:40:01.404",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 338,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "epdi iruka",
+        "client_message_id": "005dd78e-e13f-4a0a-90ec-075db669068e",
+        "created_at": "2026-12-15 17:40:11.008",
+        "updated_at": "2026-12-15 17:40:11.008",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 339,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "Hi sir Good Morning",
+        "client_message_id": "6383f302-052e-4a21-b2e9-423b1a12f724",
+        "created_at": "2026-12-16 09:29:27.574",
+        "updated_at": "2026-12-16 09:29:27.574",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 340,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "Morning jii kaise ho",
+        "client_message_id": "3b05c359-438c-4759-b33f-ea13457f4ecb",
+        "created_at": "2026-12-16 09:31:23.627",
+        "updated_at": "2026-12-16 09:31:23.627",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 341,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "main teek hoon",
+        "client_message_id": "ab95c0bc-4b22-4616-9708-63e06676ae01",
+        "created_at": "2026-12-16 09:31:47.829",
+        "updated_at": "2026-12-16 09:31:47.829",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 342,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "aap kaise ho",
+        "client_message_id": "09e84e96-3586-46c6-932c-b3e9398f7c5d",
+        "created_at": "2026-12-16 09:32:06.496",
+        "updated_at": "2026-12-16 09:32:06.496",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 343,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "mujhe hindi aati bhai",
+        "client_message_id": "8b9af35e-232c-486f-bc84-afd8f2092f47",
+        "created_at": "2026-12-16 09:34:16.661",
+        "updated_at": "2026-12-16 09:34:16.661",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 344,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "sir romba seekirom msg ellam pathutinga ponga",
+        "client_message_id": "ce09dd65-a7cf-465c-8a1e-b0c12bec15fb",
+        "created_at": "2026-12-16 09:51:38.906",
+        "updated_at": "2026-12-16 09:51:38.906",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 356,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "Hi sir",
+        "client_message_id": "06dac0f5-6dca-4ee5-a906-c6b9ebeea8b7",
+        "created_at": "2026-12-16 10:51:33.821",
+        "updated_at": "2026-12-16 10:51:33.821",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 357,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "what are you doing now",
+        "client_message_id": "b231f53c-cf28-46f7-994b-0939ff3db937",
+        "created_at": "2026-12-16 10:51:58.625",
+        "updated_at": "2026-12-16 10:51:58.625",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 358,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "kya bai",
+        "client_message_id": "32c6f02b-9897-4943-8795-f3b1b01565a7",
+        "created_at": "2026-12-16 10:52:10.000",
+        "updated_at": "2026-12-16 10:52:10.000",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 359,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "usko kya bolre",
+        "client_message_id": "52d70e62-b637-4822-abf6-d2912743136b",
+        "created_at": "2026-12-16 10:52:22.026",
+        "updated_at": "2026-12-16 10:52:22.026",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 360,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "now",
+        "client_message_id": "ba5c533c-73d5-46a0-bafb-8042ad050237",
+        "created_at": "2026-12-16 10:52:24.171",
+        "updated_at": "2026-12-16 10:52:24.171",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 361,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "my sql is working now",
+        "client_message_id": "5681be87-c8f7-4f31-a443-c58b259dea3c",
+        "created_at": "2026-12-16 10:52:30.761",
+        "updated_at": "2026-12-16 10:52:30.761",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 362,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "teek hai bhai",
+        "client_message_id": "f5d13e82-9f71-4df6-917d-ef4acee31514",
+        "created_at": "2026-12-16 10:52:57.871",
+        "updated_at": "2026-12-16 10:52:57.871",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 363,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "jee",
+        "client_message_id": "80b50726-5c20-4c99-9c6a-632ca27480b2",
+        "created_at": "2026-12-16 10:54:51.049",
+        "updated_at": "2026-12-16 10:54:51.049",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 364,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "bus bus",
+        "client_message_id": "840edc4a-7be9-4480-9644-3f0147708957",
+        "created_at": "2026-12-16 10:56:48.798",
+        "updated_at": "2026-12-16 10:56:48.798",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 365,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "kya hua",
+        "client_message_id": "8ce7521a-e4f3-495a-a34a-0e6c0f2943a3",
+        "created_at": "2026-12-16 10:57:47.594",
+        "updated_at": "2026-12-16 10:57:47.594",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 366,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "bhai",
+        "client_message_id": "246fb809-49c4-4d38-a6a7-a9c62496f35c",
+        "created_at": "2026-12-16 10:58:56.642",
+        "updated_at": "2026-12-16 10:58:56.642",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 367,
+        "conversation_id": 24,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "hi",
+        "client_message_id": "989b29e8-7e9f-4290-8a3a-93ed7ed64a69",
+        "created_at": "2026-12-16 11:25:04.597",
+        "updated_at": "2026-12-16 11:25:04.597",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 368,
+        "conversation_id": 24,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "kya",
+        "client_message_id": "77538a16-b35b-4eef-aaf2-51d248f34cda",
+        "created_at": "2026-12-16 11:36:37.982",
+        "updated_at": "2026-12-16 11:36:37.982",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 383,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "Hi madan",
+        "client_message_id": "0cb6501c-1f34-48b4-b698-26915bcbb750",
+        "created_at": "2026-12-16 12:27:21.056",
+        "updated_at": "2026-12-16 12:27:21.056",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 384,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "hey",
+        "client_message_id": "9b999744-2b58-4cde-9885-3b890719febd",
+        "created_at": "2026-12-16 12:29:22.439",
+        "updated_at": "2026-12-16 12:29:22.439",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 385,
+        "conversation_id": 2,
+        "sender_id": 6,
+        "message_type": "TEXT",
+        "message_text": "teek hai bhai",
+        "client_message_id": "22689842-aec2-4c11-a2f1-eb5354ba3715",
+        "created_at": "2026-12-16 12:30:03.271",
+        "updated_at": "2026-12-16 12:30:03.271",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 386,
+        "conversation_id": 2,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "arey kya hau",
+        "client_message_id": "d3e5e73f-a2b8-4db9-8e56-1e2b8d4bbdf5",
+        "created_at": "2026-12-16 12:30:19.871",
+        "updated_at": "2026-12-16 12:30:19.871",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 387,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "Hi bro",
+        "client_message_id": "e1877e38-ff0c-4528-955a-45e3bd50840e",
+        "created_at": "2026-12-16 15:04:40.844",
+        "updated_at": "2026-12-16 15:04:40.844",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 391,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "hi",
+        "client_message_id": "60d53a61-5449-4145-b708-f7b6cda13e1a",
+        "created_at": "2026-12-16 15:36:04.978",
+        "updated_at": "2026-12-16 15:36:04.978",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 392,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "hi bhai",
+        "client_message_id": "c95e6d48-d263-49ac-ad1d-6b0149ac076e",
+        "created_at": "2026-12-16 15:36:11.308",
+        "updated_at": "2026-12-16 15:36:11.308",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 393,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "its working on properly",
+        "client_message_id": "3d25abf0-b1b5-4572-af10-894fea262dbc",
+        "created_at": "2026-12-16 15:36:18.230",
+        "updated_at": "2026-12-16 15:36:18.230",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 394,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "shall i call u",
+        "client_message_id": "54d7aa18-58e1-4d87-a431-b1742f0951c6",
+        "created_at": "2026-12-16 15:36:23.163",
+        "updated_at": "2026-12-16 15:36:23.163",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 395,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "sure",
+        "client_message_id": "9be31e17-3b2f-4cd2-a8a3-656dda022fe8",
+        "created_at": "2026-12-16 15:36:28.404",
+        "updated_at": "2026-12-16 15:36:28.404",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 396,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "nice bro...keep going👌",
+        "client_message_id": "5fbfdf6c-24f6-42a8-a380-05f6161155a2",
+        "created_at": "2026-12-16 15:42:03.064",
+        "updated_at": "2026-12-16 15:42:03.064",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 397,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "wait i will call you",
+        "client_message_id": "f0f4d793-6b7b-4192-94bd-c9e0471b3611",
+        "created_at": "2026-12-16 15:42:15.558",
+        "updated_at": "2026-12-16 15:42:15.558",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 398,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "ok",
+        "client_message_id": "b9a775f4-2137-4d19-8993-f38f044a1d49",
+        "created_at": "2026-12-16 15:42:26.449",
+        "updated_at": "2026-12-16 15:42:26.449",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 399,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "thanks for coperating",
+        "client_message_id": "a4f862ba-720c-4584-9e18-aacf256592e0",
+        "created_at": "2026-12-16 15:44:19.639",
+        "updated_at": "2026-12-16 15:44:19.639",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 400,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "fine bro",
+        "client_message_id": "b0638a7e-ac2a-4a6a-8bb4-2cf2ed518736",
+        "created_at": "2026-12-16 15:54:38.532",
+        "updated_at": "2026-12-16 15:54:38.532",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 401,
+        "conversation_id": 6,
+        "sender_id": 14,
+        "message_type": "TEXT",
+        "message_text": "bhai chai",
+        "client_message_id": "2c814729-c355-44ff-9261-2bbdf81b8c07",
+        "created_at": "2026-12-16 15:58:44.803",
+        "updated_at": "2026-12-16 15:58:44.803",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 403,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "FILE",
+        "message_text": null,
+        "client_message_id": "7e2d7c3d-db4b-4312-bcff-d7e99c63e218",
+        "created_at": "2026-12-17 09:18:45.036",
+        "updated_at": "2026-12-17 09:18:45.036",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 404,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "hi",
+        "client_message_id": "97910bd4-a3d5-4564-a1bb-22784f351cd6",
+        "created_at": "2026-12-17 14:12:09.116",
+        "updated_at": "2026-12-17 14:12:09.116",
+        "deleted_at": null,
+        "edited_at": null
+      },
+      {
+        "id": 405,
+        "conversation_id": 6,
+        "sender_id": 2,
+        "message_type": "TEXT",
+        "message_text": "hi",
+        "client_message_id": "ca1ac634-11aa-44f4-b28a-035873364f4d",
+        "created_at": "2026-12-18 09:19:33.726",
+        "updated_at": "2026-12-18 09:19:33.726",
+        "deleted_at": null,
+        "edited_at": null
+      }
+    ],
+    "chat_participants": [
+      {
+        "id": 3,
+        "conversation_id": 2,
+        "user_id": 2,
+        "joined_at": "2026-12-15 11:02:42.986",
+        "last_read_message_id": 385
+      },
+      {
+        "id": 4,
+        "conversation_id": 2,
+        "user_id": 6,
+        "joined_at": "2026-12-15 11:02:42.986",
+        "last_read_message_id": 386
+      },
+      {
+        "id": 11,
+        "conversation_id": 6,
+        "user_id": 2,
+        "joined_at": "2026-12-15 14:13:00.961",
+        "last_read_message_id": 401
+      },
+      {
+        "id": 12,
+        "conversation_id": 6,
+        "user_id": 14,
+        "joined_at": "2026-12-15 14:13:00.961",
+        "last_read_message_id": 398
+      },
+      {
+        "id": 13,
+        "conversation_id": 7,
+        "user_id": 6,
+        "joined_at": "2026-12-15 14:45:35.070",
+        "last_read_message_id": null
+      },
+      {
+        "id": 14,
+        "conversation_id": 7,
+        "user_id": 14,
+        "joined_at": "2026-12-15 14:45:35.070",
+        "last_read_message_id": null
+      },
+      {
+        "id": 68,
+        "conversation_id": 33,
+        "user_id": 14,
+        "joined_at": "2026-12-16 17:29:42.282",
+        "last_read_message_id": null
+      },
+      {
+        "id": 69,
+        "conversation_id": 34,
+        "user_id": 2,
+        "joined_at": "2026-12-16 17:30:06.929",
+        "last_read_message_id": null
+      }
+    ],
+    "chat_security_events": [
+      {
+        "id": 8,
+        "event_type": "MESSAGE_SOFT_DELETED",
+        "actor_user_id": 6,
+        "target_user_id": null,
+        "conversation_id": 2,
+        "detail": "Soft-deleted message 14.",
+        "created_at": "2026-12-15 11:58:42.089"
+      },
+      {
+        "id": 9,
+        "event_type": "FORBIDDEN_ATTACHMENT_DOWNLOAD",
+        "actor_user_id": 21,
+        "target_user_id": null,
+        "conversation_id": 8,
+        "detail": "Blocked download attempt for attachment 11.",
+        "created_at": "2026-12-15 15:18:00.279"
+      },
+      {
+        "id": 10,
+        "event_type": "CHAT_SESSION_REVOKED",
+        "actor_user_id": null,
+        "target_user_id": 19,
+        "conversation_id": null,
+        "detail": "Your account has been removed by an administrator.",
+        "created_at": "2026-12-15 15:25:01.098"
+      },
+      {
+        "id": 11,
+        "event_type": "CHAT_SESSION_REVOKED",
+        "actor_user_id": null,
+        "target_user_id": 20,
+        "conversation_id": null,
+        "detail": "Your account has been removed by an administrator.",
+        "created_at": "2026-12-15 15:25:07.533"
+      },
+      {
+        "id": 12,
+        "event_type": "CHAT_SESSION_REVOKED",
+        "actor_user_id": null,
+        "target_user_id": 21,
+        "conversation_id": null,
+        "detail": "Your account has been removed by an administrator.",
+        "created_at": "2026-12-15 15:25:12.970"
+      },
+      {
+        "id": 13,
+        "event_type": "MESSAGE_SOFT_DELETED",
+        "actor_user_id": 25,
+        "target_user_id": null,
+        "conversation_id": 12,
+        "detail": "Soft-deleted message 73.",
+        "created_at": "2026-12-15 16:53:06.842"
+      },
+      {
+        "id": 14,
+        "event_type": "UNAUTHORIZED_UPLOAD_ATTEMPT",
+        "actor_user_id": 27,
+        "target_user_id": null,
+        "conversation_id": 12,
+        "detail": "Blocked upload to non-member conversation.",
+        "created_at": "2026-12-15 16:53:06.855"
+      },
+      {
+        "id": 15,
+        "event_type": "MESSAGE_SOFT_DELETED",
+        "actor_user_id": 29,
+        "target_user_id": null,
+        "conversation_id": 13,
+        "detail": "Soft-deleted message 98.",
+        "created_at": "2026-12-15 17:16:07.622"
+      },
+      {
+        "id": 16,
+        "event_type": "UNAUTHORIZED_UPLOAD_ATTEMPT",
+        "actor_user_id": 31,
+        "target_user_id": null,
+        "conversation_id": 13,
+        "detail": "Blocked upload to non-member conversation.",
+        "created_at": "2026-12-15 17:16:07.636"
+      },
+      {
+        "id": 17,
+        "event_type": "MESSAGE_SOFT_DELETED",
+        "actor_user_id": 41,
+        "target_user_id": null,
+        "conversation_id": 17,
+        "detail": "Soft-deleted message 331.",
+        "created_at": "2026-12-15 17:33:20.564"
+      },
+      {
+        "id": 18,
+        "event_type": "UNAUTHORIZED_UPLOAD_ATTEMPT",
+        "actor_user_id": 43,
+        "target_user_id": null,
+        "conversation_id": 17,
+        "detail": "Blocked upload to non-member conversation.",
+        "created_at": "2026-12-15 17:33:20.577"
+      },
+      {
+        "id": 34,
+        "event_type": "MESSAGE_SOFT_DELETED",
+        "actor_user_id": 50,
+        "target_user_id": null,
+        "conversation_id": 20,
+        "detail": "Soft-deleted message 348.",
+        "created_at": "2026-12-16 10:46:46.500"
+      },
+      {
+        "id": 35,
+        "event_type": "GROUP_CREATED",
+        "actor_user_id": 50,
+        "target_user_id": null,
+        "conversation_id": 21,
+        "detail": "Created group 2 with 3 members.",
+        "created_at": "2026-12-16 10:46:46.851"
+      },
+      {
+        "id": 36,
+        "event_type": "MESSAGE_SOFT_DELETED",
+        "actor_user_id": 53,
+        "target_user_id": null,
+        "conversation_id": 22,
+        "detail": "Soft-deleted message 352.",
+        "created_at": "2026-12-16 10:48:29.601"
+      },
+      {
+        "id": 37,
+        "event_type": "GROUP_CREATED",
+        "actor_user_id": 53,
+        "target_user_id": null,
+        "conversation_id": 23,
+        "detail": "Created group 3 with 3 members.",
+        "created_at": "2026-12-16 10:48:29.966"
+      },
+      {
+        "id": 38,
+        "event_type": "GROUP_CREATED",
+        "actor_user_id": 2,
+        "target_user_id": null,
+        "conversation_id": 24,
+        "detail": "Created group 4 with 3 members.",
+        "created_at": "2026-12-16 11:05:39.811"
+      },
+      {
+        "id": 39,
+        "event_type": "GROUP_MEMBERS_ADDED",
+        "actor_user_id": 2,
+        "target_user_id": null,
+        "conversation_id": 24,
+        "detail": "Added 1 member(s) to group 4.",
+        "created_at": "2026-12-16 11:24:46.375"
+      },
+      {
+        "id": 61,
+        "event_type": "REMOTE_CONTROL_REQUESTED",
+        "actor_user_id": 6,
+        "target_user_id": 2,
+        "conversation_id": 2,
+        "detail": "User 6 requested remote screen control on call 20.",
+        "created_at": "2026-12-16 13:52:12.286"
+      },
+      {
+        "id": 62,
+        "event_type": "REMOTE_CONTROL_REQUESTED",
+        "actor_user_id": 6,
+        "target_user_id": 2,
+        "conversation_id": 2,
+        "detail": "User 6 requested remote screen control on call 21.",
+        "created_at": "2026-12-16 13:53:19.812"
+      },
+      {
+        "id": 63,
+        "event_type": "REMOTE_CONTROL_APPROVED",
+        "actor_user_id": 2,
+        "target_user_id": 6,
+        "conversation_id": 2,
+        "detail": "Owner approved session remote control (pending IT native driver) on call 21.",
+        "created_at": "2026-12-16 13:53:22.379"
+      },
+      {
+        "id": 64,
+        "event_type": "REMOTE_CONTROL_REVOKED_SHARE_STOPPED",
+        "actor_user_id": 2,
+        "target_user_id": 6,
+        "conversation_id": 2,
+        "detail": "Remote control ended automatically when screen share stopped on call 21.",
+        "created_at": "2026-12-16 13:54:07.441"
+      },
+      {
+        "id": 65,
+        "event_type": "REMOTE_CONTROL_REQUESTED",
+        "actor_user_id": 14,
+        "target_user_id": 2,
+        "conversation_id": 6,
+        "detail": "User 14 requested remote screen control on call 25.",
+        "created_at": "2026-12-16 14:40:26.358"
+      },
+      {
+        "id": 66,
+        "event_type": "REMOTE_CONTROL_APPROVED",
+        "actor_user_id": 2,
+        "target_user_id": 14,
+        "conversation_id": 6,
+        "detail": "Owner approved session remote control (pending IT native driver) on call 25.",
+        "created_at": "2026-12-16 14:40:32.176"
+      },
+      {
+        "id": 67,
+        "event_type": "REMOTE_CONTROL_REVOKED_SHARE_STOPPED",
+        "actor_user_id": 2,
+        "target_user_id": 14,
+        "conversation_id": 6,
+        "detail": "Remote control ended automatically when screen share stopped on call 25.",
+        "created_at": "2026-12-16 14:41:39.036"
+      },
+      {
+        "id": 68,
+        "event_type": "GROUP_DELETED",
+        "actor_user_id": 2,
+        "target_user_id": null,
+        "conversation_id": 24,
+        "detail": "Group 4 deleted by owner 2.",
+        "created_at": "2026-12-16 14:53:06.090"
+      },
+      {
+        "id": 75,
+        "event_type": "REMOTE_CONTROL_REQUESTED",
+        "actor_user_id": 2,
+        "target_user_id": 14,
+        "conversation_id": 6,
+        "detail": "User 2 requested remote screen control on call 34.",
+        "created_at": "2026-12-16 15:10:26.955"
+      },
+      {
+        "id": 76,
+        "event_type": "REMOTE_CONTROL_APPROVED",
+        "actor_user_id": 14,
+        "target_user_id": 2,
+        "conversation_id": 6,
+        "detail": "Owner approved session remote control (pending IT native driver) on call 34.",
+        "created_at": "2026-12-16 15:10:29.434"
+      },
+      {
+        "id": 77,
+        "event_type": "REMOTE_CONTROL_REQUESTED",
+        "actor_user_id": 2,
+        "target_user_id": 14,
+        "conversation_id": 6,
+        "detail": "User 2 requested remote screen control on call 35.",
+        "created_at": "2026-12-16 15:37:53.274"
+      },
+      {
+        "id": 78,
+        "event_type": "CHAT_SESSION_REVOKED",
+        "actor_user_id": null,
+        "target_user_id": 14,
+        "conversation_id": null,
+        "detail": "Your account has been deactivated by an administrator.",
+        "created_at": "2026-12-17 14:11:22.484"
+      },
+      {
+        "id": 79,
+        "event_type": "CHAT_SESSION_REVOKED",
+        "actor_user_id": null,
+        "target_user_id": 63,
+        "conversation_id": null,
+        "detail": "Your account has been deactivated by an administrator.",
+        "created_at": "2026-12-18 12:29:00.347"
+      },
+      {
+        "id": 80,
+        "event_type": "CHAT_SESSION_REVOKED",
+        "actor_user_id": null,
+        "target_user_id": 6,
+        "conversation_id": null,
+        "detail": "Your account has been removed by an administrator.",
+        "created_at": "2026-12-21 10:00:34.179"
+      },
+      {
+        "id": 81,
+        "event_type": "CHAT_SESSION_REVOKED",
+        "actor_user_id": null,
+        "target_user_id": 14,
+        "conversation_id": null,
+        "detail": "Your account has been deactivated by an administrator.",
+        "created_at": "2026-12-21 10:00:46.153"
+      },
+      {
+        "id": 82,
+        "event_type": "CHAT_SESSION_REVOKED",
+        "actor_user_id": null,
+        "target_user_id": 14,
+        "conversation_id": null,
+        "detail": "Your account has been removed by an administrator.",
+        "created_at": "2026-12-21 10:00:52.995"
+      }
+    ]
+  }
+}
