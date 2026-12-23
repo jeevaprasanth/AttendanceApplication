@@ -63,11 +63,48 @@ function isAllowedUpdateFeedUrl(rawUrl) {
   }
 }
 
+function logUpdater(level, message, extra = null) {
+  const line = `[${new Date().toISOString()}] [${level}] ${message}${extra ? ` | ${extra}` : ''}`;
+  if (level === 'ERROR') console.error(`[AutoUpdater] ${line}`);
+  else console.log(`[AutoUpdater] ${line}`);
+  try {
+    const logPath = path.join(app.getPath('userData'), 'updater.log');
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.appendFileSync(logPath, `${line}\n`, 'utf8');
+  } catch {
+    // Ignore log file write errors
+  }
+}
+
+function formatUpdaterError(err) {
+  const raw = String(err?.message || err || 'Unknown updater error.');
+  if (/ERR_TIMED_OUT|ETIMEDOUT|timed?\s*out/i.test(raw)) {
+    return 'Connection to GitHub Releases timed out (net::ERR_TIMED_OUT). Check internet, DNS, proxy, or firewall access to github.com and objects.githubusercontent.com, then try again.';
+  }
+  if (/ERR_INTERNET_DISCONNECTED|ENOTFOUND|ERR_NAME_NOT_RESOLVED/i.test(raw)) {
+    return 'Unable to reach github.com. Verify internet connectivity and DNS resolution, then try again.';
+  }
+  if (/ERR_PROXY|407/i.test(raw)) {
+    return 'Proxy authentication or connection failed while checking GitHub Releases. Contact IT Support.';
+  }
+  if (/CERT_|SSL|TLS/i.test(raw)) {
+    return 'Secure TLS connection to GitHub Releases failed. Verify system date/time and corporate SSL certificates.';
+  }
+  return raw;
+}
+
 function initAutoUpdater() {
   if (!autoUpdater) return;
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowDowngrade = false;
+  autoUpdater.requestHeaders = { 'Cache-Control': 'no-cache' };
+  autoUpdater.logger = {
+    info: (m) => logUpdater('INFO', String(m)),
+    warn: (m) => logUpdater('WARN', String(m)),
+    error: (m) => logUpdater('ERROR', String(m)),
+    debug: () => {},
+  };
 
   const envFeed = process.env.ATTENDFLOW_UPDATE_URL;
   if (envFeed && isAllowedUpdateFeedUrl(envFeed)) {
@@ -75,16 +112,18 @@ function initAutoUpdater() {
       autoUpdater.setFeedURL({ provider: 'generic', url: envFeed.trim() });
       UPDATE_STATE.provider = 'generic';
       UPDATE_STATE.feedUrl = envFeed.trim();
+      logUpdater('INFO', `Configured generic feed URL: ${UPDATE_STATE.feedUrl}`);
     } catch (err) {
-      console.warn('[AutoUpdater] Could not apply env feed URL:', err?.message || err);
+      logUpdater('WARN', 'Could not apply env feed URL', err?.message || String(err));
     }
   } else {
     try {
       autoUpdater.setFeedURL(GITHUB_UPDATE_CONFIG);
       UPDATE_STATE.provider = 'github';
       UPDATE_STATE.feedUrl = `https://github.com/${GITHUB_UPDATE_CONFIG.owner}/${GITHUB_UPDATE_CONFIG.repo}/releases`;
+      logUpdater('INFO', `Configured GitHub Releases provider: ${GITHUB_UPDATE_CONFIG.owner}/${GITHUB_UPDATE_CONFIG.repo} (current=v${app.getVersion()})`);
     } catch (err) {
-      console.warn('[AutoUpdater] Could not configure GitHub Releases provider:', err?.message || err);
+      logUpdater('WARN', 'Could not configure GitHub Releases provider', err?.message || String(err));
     }
   }
 
@@ -679,11 +718,26 @@ ipcMain.handle('updater:checkForUpdates', async () => {
     return { ok: false, ...UPDATE_STATE };
   }
   try {
-    const result = await autoUpdater.checkForUpdates();
+    let result;
+    try {
+      logUpdater('INFO', `Checking for updates (current=v${app.getVersion()}, provider=${UPDATE_STATE.provider})...`);
+      result = await autoUpdater.checkForUpdates();
+    } catch (firstErr) {
+      if (/ERR_TIMED_OUT|ETIMEDOUT|timed?\s*out/i.test(String(firstErr?.message || ''))) {
+        logUpdater('WARN', 'Initial update check timed out; retrying once after 1500ms...');
+        await new Promise((r) => setTimeout(r, 1500));
+        result = await autoUpdater.checkForUpdates();
+      } else {
+        throw firstErr;
+      }
+    }
+    logUpdater('INFO', `Update check completed (latest=${result?.updateInfo?.version || 'none'})`);
     return { ok: true, ...UPDATE_STATE, checkedVersion: result?.updateInfo?.version || null };
   } catch (err) {
-    const message = err?.message || 'Unable to check GitHub Releases for updates.';
-    sendUpdateEvent({ status: 'error', error: message, lastCheckedAt: new Date().toISOString() });
+    const rawMsg = err?.message || 'Unable to check GitHub Releases for updates.';
+    const friendlyMsg = formatUpdaterError(err);
+    logUpdater('ERROR', 'Update check failed', rawMsg);
+    sendUpdateEvent({ status: 'error', error: friendlyMsg, lastCheckedAt: new Date().toISOString() });
     return { ok: false, ...UPDATE_STATE };
   }
 });
