@@ -193,6 +193,8 @@ function getConfigSearchPaths() {
   return paths;
 }
 
+const DEFAULT_CENTRAL_API_URL = 'http://192.168.188.44:4050/api';
+
 function readConfiguredServerUrl() {
   const envUrl = normalizeServerUrl(process.env.ATTENDFLOW_API_URL);
   if (envUrl) return envUrl;
@@ -207,7 +209,7 @@ function readConfiguredServerUrl() {
       // Ignore malformed config file and check next candidate
     }
   }
-  return null;
+  return app.isPackaged ? DEFAULT_CENTRAL_API_URL : null;
 }
 
 function writeUserServerUrl(apiUrl) {

@@ -39,29 +39,19 @@ export const USER_SETTINGS_MENU = [
   { id: 'appearance', label: 'Appearance', labelKey: 'settings.appearance', icon: Palette },
   { id: 'notifications', label: 'Notifications', labelKey: 'settings.notifications', icon: Bell },
   { id: 'security', label: 'Security', labelKey: 'settings.security', icon: Shield },
-  { id: 'datetime', label: 'Date & Time', labelKey: 'settings.dateTime', icon: Clock },
   { id: 'language', label: 'Language', labelKey: 'settings.language', icon: Globe },
-  { id: 'calendar', label: 'Calendar Preferences', labelKey: 'settings.calendarPrefs', icon: Calendar },
-  { id: 'reports', label: 'Report Preferences', labelKey: 'settings.reportPrefs', icon: FileSpreadsheet },
   { id: 'accessibility', label: 'Accessibility', labelKey: 'settings.accessibility', icon: Accessibility },
   { id: 'about', label: 'About Application', labelKey: 'settings.about', icon: Info },
-  { id: 'app_updates', label: 'Application Updates', labelKey: 'settings.appUpdates', icon: Rocket },
 ];
 
 export const ADMIN_SETTINGS_MENU = [
-  { id: 'company', label: 'Company Settings', labelKey: 'settings.company', icon: Building2 },
-  { id: 'working_day_policy', label: 'Working Day Policy', labelKey: 'settings.workingDayPolicy', icon: CalendarClock },
-  { id: 'attendance_policy', label: 'Attendance Settings', labelKey: 'settings.attendancePolicy', icon: Clock },
-  { id: 'leave_policy', label: 'Leave Policy', labelKey: 'settings.leavePolicy', icon: FileCheck2 },
-  { id: 'holiday_policy', label: 'Holiday Settings', labelKey: 'settings.holidayPolicy', icon: CalendarDays },
-  { id: 'report_settings', label: 'Report Settings', labelKey: 'settings.reportSettings', icon: FileSpreadsheet },
   { id: 'notification_settings', label: 'Notification Settings', labelKey: 'settings.notificationSettings', icon: Bell },
   { id: 'security_settings', label: 'Security Settings', labelKey: 'settings.securitySettings', icon: ShieldCheck },
   { id: 'backup', label: 'Backup & Restore', labelKey: 'settings.backup', icon: DatabaseBackup },
   { id: 'audit_logs', label: 'Audit Logs', labelKey: 'settings.auditLogs', icon: History },
   { id: 'appearance', label: 'Appearance', labelKey: 'settings.appearance', icon: Palette },
   { id: 'language', label: 'Language', labelKey: 'settings.language', icon: Globe },
-  { id: 'app_updates', label: 'Application Updates', labelKey: 'settings.appUpdates', icon: Rocket },
+  { id: 'about', label: 'About Application', labelKey: 'settings.about', icon: Info },
 ];
 
 export const ADMIN_NAV_GROUPS = [
@@ -254,7 +244,7 @@ export default function Sidebar({
         </div>
 
         {/* Grouped Navigation Menu */}
-        <nav className="relative z-10 flex-1 px-3 py-4 space-y-4 overflow-y-auto">
+        <nav className="relative z-10 flex-1 px-3 py-4 space-y-4 overflow-y-auto overscroll-contain sidebar-scroll-hidden">
           {navGroups.map((section) => (
             <div key={section.group} className="space-y-1">
               <div

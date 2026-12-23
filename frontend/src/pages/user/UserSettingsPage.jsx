@@ -694,7 +694,8 @@ export default function UserSettingsPage({ onNavigate, modalCategory = null }) {
             </SettingsCard>
           )}
 
-          {activeTab === 'about' && (
+          {(activeTab === 'about' || activeTab === 'app_updates') && (
+            <div className="space-y-5">
               <SettingsCard
                 icon={Info}
                 title={t('settings.about', 'About Application')}
@@ -703,7 +704,14 @@ export default function UserSettingsPage({ onNavigate, modalCategory = null }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {[
                     { label: 'Application Name', value: appMeta?.name || 'AttendFlow Enterprise' },
-                    { label: 'Application Version', value: `v${appMeta?.version || '1.0.0'}` },
+                    {
+                      label: 'Application Version',
+                      value: `v${
+                        (typeof window !== 'undefined' && window.electronAPI?.appVersion) ||
+                        appMeta?.version ||
+                        '1.0.0'
+                      }`,
+                    },
                     { label: 'Build Date', value: appMeta?.build_date || '—' },
                     { label: 'Runtime Environment', value: appMeta?.environment || 'production' },
                     { label: 'Backend Node.js', value: appMeta?.node_version || '—' },
@@ -731,9 +739,9 @@ export default function UserSettingsPage({ onNavigate, modalCategory = null }) {
                   ))}
                 </div>
               </SettingsCard>
+              <AppUpdatePanel appMeta={appMeta} />
+            </div>
           )}
-
-          {activeTab === 'app_updates' && <AppUpdatePanel appMeta={appMeta} />}
         </div>
   );
 

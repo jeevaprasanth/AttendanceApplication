@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE = 'http://localhost:4050/api';
+const DEFAULT_API_BASE = 'http://192.168.188.44:4050/api';
 const RUNTIME_API_KEY = 'attendflow-api-url';
 const apiDiagBuffer = [];
 
@@ -56,14 +56,9 @@ export function getApiBase() {
   try {
     const storedOverride = normalizeApiBase(localStorage.getItem(RUNTIME_API_KEY));
     if (storedOverride) {
-      // Guard packaged desktop builds from stale localhost cache overriding a central LAN build URL
-      const canIgnoreStaleLocalhost =
-        isPackagedDesktop &&
-        buildUrl &&
-        !isLoopbackApiUrl(buildUrl) &&
-        isLoopbackApiUrl(storedOverride) &&
-        !isLoopbackApiUrl(desktopServerUrl);
-      if (!canIgnoreStaleLocalhost) {
+      // Guard packaged desktop builds from ANY stale localhost cache overriding the central LAN backend
+      const ignoreStaleLocalhost = isPackagedDesktop && isLoopbackApiUrl(storedOverride);
+      if (!ignoreStaleLocalhost) {
         return storedOverride;
       }
     }

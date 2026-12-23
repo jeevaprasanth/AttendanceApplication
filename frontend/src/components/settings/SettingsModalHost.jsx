@@ -17,6 +17,7 @@ export default function SettingsModalHost({ category, onClose, onNavigate }) {
   const title = meta ? t(meta.labelKey, meta.label) : t('nav.settings', 'Settings');
 
   const isWide =
+    category === 'about' ||
     category === 'audit_logs' ||
     category === 'backup' ||
     category === 'holiday_policy' ||

@@ -76,7 +76,28 @@ function AppShell() {
     (nextPage, nextContext = null, { pushHistory = true } = {}) => {
       if (!nextPage) return;
       if (nextPage === 'settings') {
-        setActiveSettingModal(nextContext?.category || (isAdmin ? 'company' : 'appearance'));
+        const requested = nextContext?.category;
+        const allowedAdmin = new Set([
+          'notification_settings',
+          'security_settings',
+          'backup',
+          'audit_logs',
+          'appearance',
+          'language',
+          'about',
+        ]);
+        const allowedUser = new Set([
+          'appearance',
+          'notifications',
+          'security',
+          'language',
+          'accessibility',
+          'about',
+        ]);
+        const allowed = isAdmin ? allowedAdmin : allowedUser;
+        const fallback = isAdmin ? 'notification_settings' : 'appearance';
+        const resolved = requested === 'app_updates' ? 'about' : allowed.has(requested) ? requested : fallback;
+        setActiveSettingModal(resolved);
         return;
       }
       if (nextPage === activePage && !nextContext) {
@@ -132,16 +153,22 @@ function AppShell() {
 
   if (!user) {
     return (
-      <div className="animate-route-fade">
+      <div className="animate-route-fade relative">
         <LoginPage />
+        <footer className="no-print fixed bottom-2.5 inset-x-0 z-20 pointer-events-none text-center text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+          Designed and Developed by <span className="font-semibold text-[#334155] dark:text-[#CBD5E1]">Jeevaprasanth Suresh</span>
+        </footer>
       </div>
     );
   }
 
   if (user.must_change_password) {
     return (
-      <div className="animate-route-fade">
+      <div className="animate-route-fade relative">
         <ForcePasswordChangePage />
+        <footer className="no-print fixed bottom-2.5 inset-x-0 z-20 pointer-events-none text-center text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+          Designed and Developed by <span className="font-semibold text-[#334155] dark:text-[#CBD5E1]">Jeevaprasanth Suresh</span>
+        </footer>
       </div>
     );
   }
@@ -193,21 +220,21 @@ function AppShell() {
   };
 
   return (
-    <div className="relative flex app-canvas min-h-screen overflow-x-clip">
+    <div className="relative flex app-canvas min-h-screen md:h-screen md:overflow-hidden overflow-x-clip">
       <AmbientBackdrop />
 
       <Sidebar
         activePage={activePage}
         onNavigate={handleNavigate}
         activeSettingModal={activeSettingModal}
-        onOpenSetting={(catId) => setActiveSettingModal(catId)}
+        onOpenSetting={(catId) => setActiveSettingModal(catId === 'app_updates' ? 'about' : catId)}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         collapsed={sidebarCollapsed}
       />
 
       <div
-        className={`relative z-10 flex-1 flex flex-col min-w-0 min-h-0 transition-[padding] duration-300 ${
+        className={`relative z-10 flex-1 flex flex-col min-w-0 min-h-0 md:h-screen md:overflow-hidden transition-[padding] duration-300 ${
           sidebarCollapsed ? 'md:pl-[72px]' : 'md:pl-64'
         }`}
       >
@@ -250,7 +277,7 @@ function AppShell() {
           </div>
         )}
 
-        <main className="flex-1 px-3.5 py-4 sm:px-6 sm:py-5 lg:px-7 xl:px-8 xl:py-6 overflow-y-auto min-w-0">
+        <main className="flex-1 px-3.5 py-4 sm:px-6 sm:py-5 lg:px-7 xl:px-8 xl:py-6 overflow-y-auto overscroll-contain min-w-0 min-h-0">
           <div className="max-w-[90rem] mx-auto w-full min-w-0">
             <AnimatePresence mode="wait" initial={false}>
               <PageTransition pageKey={activePage}>
@@ -259,6 +286,9 @@ function AppShell() {
             </AnimatePresence>
           </div>
         </main>
+        <footer className="no-print shrink-0 py-3 px-4 text-center text-xs font-medium text-[#64748B] dark:text-[#94A3B8] border-t border-slate-200/60 dark:border-[#24344F]/70 bg-white/50 dark:bg-[#0F1A30]/50">
+          Designed and Developed by <span className="font-semibold text-[#334155] dark:text-[#CBD5E1]">Jeevaprasanth Suresh</span>
+        </footer>
       </div>
       <SessionExpiredModal />
       <SettingsModalHost
