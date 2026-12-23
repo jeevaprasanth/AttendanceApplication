@@ -16,12 +16,15 @@ router.get('/', requireAuth, requirePasswordChanged, async (_req, res) => {
 router.post('/', requireAuth, requirePasswordChanged, requireRole('ADMIN'), async (req, res) => {
   try {
     const { project_name, project_code, project_description, start_date, end_date, project_status } = req.body || {};
-    if (!project_name || !project_code || !start_date) {
-      return res.status(400).json({ error: 'Project Name, Project Code, and Start Date are required.' });
+    if (!project_name || !start_date) {
+      return res.status(400).json({ error: 'Project Name and Start Date are required.' });
     }
+    const cleanCode = String(project_code || '').trim().toUpperCase();
+    const generatedCode =
+      cleanCode || `PRJ-${Date.now().toString(36).toUpperCase().slice(-6)}`;
     const created = await store.createProject({
       project_name,
-      project_code: project_code.trim().toUpperCase(),
+      project_code: generatedCode,
       project_description,
       start_date,
       end_date,

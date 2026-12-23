@@ -106,7 +106,7 @@ export default function UserLeavePage({ navContext }) {
           />
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch">
           <div className="app-card app-card-lift p-5 h-full flex items-center gap-4">
             <div className="w-12 h-12 icon-3d-badge bg-blue-50 border border-blue-200/70 text-[#2563EB] flex items-center justify-center shrink-0">
               <Briefcase className="w-5 h-5" />
@@ -139,6 +139,18 @@ export default function UserLeavePage({ navContext }) {
               <div className="text-xs font-medium text-[#64748B]">Optional Leave Balance</div>
               <div className="text-2xl font-bold text-[#0F172A] mt-0.5 tabular-nums">
                 {balance.earned} Days
+              </div>
+            </div>
+          </div>
+
+          <div className="app-card app-card-lift p-5 h-full flex items-center gap-4">
+            <div className="w-12 h-12 icon-3d-badge bg-amber-50 border border-amber-200/70 text-amber-600 flex items-center justify-center shrink-0">
+              <Award className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-xs font-medium text-[#64748B]">Paid Leave Balance</div>
+              <div className="text-2xl font-bold text-[#0F172A] mt-0.5 tabular-nums">
+                {balance.paid ?? 2} Days
               </div>
             </div>
           </div>
@@ -250,7 +262,8 @@ export default function UserLeavePage({ navContext }) {
               <option value="Casual Leave">Casual Leave</option>
               <option value="Sick Leave">Sick Leave</option>
               <option value="Optional Leave">Optional Leave</option>
-              <option value="Unpaid Leave">Unpaid Leave</option>
+              <option value="Paid Leave">Paid Leave</option>
+              <option value="LOP - Loss of Pay">LOP - Loss of Pay</option>
             </select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

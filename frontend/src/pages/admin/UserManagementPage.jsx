@@ -23,6 +23,9 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import ModalDialog from '../../components/common/ModalDialog.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import UserAvatar from '../../components/common/UserAvatar.jsx';
+import ImageCropModal from '../../components/common/ImageCropModal.jsx';
+import OrganizationReportingTree from '../../components/admin/OrganizationReportingTree.jsx';
 import { useSearchDeepLink } from '../../utils/useSearchDeepLink.js';
 
 const EMPTY_FORM = {
@@ -49,6 +52,15 @@ export default function UserManagementPage({ navContext }) {
   const [roles, setRoles] = useState([]);
   const [contractors, setContractors] = useState([]);
   const [customContractorMode, setCustomContractorMode] = useState(false);
+  const [avatarCropState, setAvatarCropState] = useState({
+    open: false,
+    src: '',
+    mime: 'image/jpeg',
+    name: 'avatar.jpg',
+  });
+  const [pendingAvatarDataUrl, setPendingAvatarDataUrl] = useState('');
+  const [removePendingAvatar, setRemovePendingAvatar] = useState(false);
+  const [currentEditingAvatarUrl, setCurrentEditingAvatarUrl] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [deptFilter, setDeptFilter] = useState('ALL');
@@ -102,6 +114,9 @@ export default function UserManagementPage({ navContext }) {
       contractor_name: contractors[0] || '',
       role_id: roles.find((r) => r.name === 'USER')?.id || 2,
     });
+    setPendingAvatarDataUrl('');
+    setRemovePendingAvatar(false);
+    setCurrentEditingAvatarUrl('');
     setFormOpen(true);
   };
 
@@ -126,6 +141,9 @@ export default function UserManagementPage({ navContext }) {
       monthly_leave_entitlement: u.monthly_leave_entitlement ?? 2,
       carry_forward_leave: Boolean(u.carry_forward_leave),
     });
+    setPendingAvatarDataUrl('');
+    setRemovePendingAvatar(false);
+    setCurrentEditingAvatarUrl(u.profile_image_url || '');
     setFormOpen(true);
   };
 
@@ -147,14 +165,31 @@ export default function UserManagementPage({ navContext }) {
           method: 'PATCH',
           body: JSON.stringify(payload),
         });
+        if (pendingAvatarDataUrl) {
+          await apiRequest(`/avatars/${editingId}`, {
+            method: 'POST',
+            body: { image_data_url: pendingAvatarDataUrl },
+          });
+        } else if (removePendingAvatar) {
+          await apiRequest(`/avatars/${editingId}`, { method: 'DELETE' });
+        }
         showToast(`Updated user ${form.employee_name}.`, 'success');
       } else {
-        await apiRequest('/users', {
+        const createdRes = await apiRequest('/users', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+        const newUserId = createdRes?.user?.id;
+        if (newUserId && pendingAvatarDataUrl) {
+          await apiRequest(`/avatars/${newUserId}`, {
+            method: 'POST',
+            body: { image_data_url: pendingAvatarDataUrl },
+          });
+        }
         showToast(`Created user ${form.employee_name} (${form.ps_number}).`, 'success');
       }
+      setPendingAvatarDataUrl('');
+      setRemovePendingAvatar(false);
       setFormOpen(false);
       await loadAll();
     } catch (err) {
@@ -518,6 +553,22 @@ export default function UserManagementPage({ navContext }) {
         />
       </div>
 
+      {/* Manager-Based Organization Reporting Tree (Admin Only) */}
+      <OrganizationReportingTree reloadTrigger={users.length} />
+
+      <ImageCropModal
+        open={avatarCropState.open}
+        imageSrc={avatarCropState.src}
+        fileName={avatarCropState.name}
+        mimeType={avatarCropState.mime}
+        onCancel={() => setAvatarCropState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' })}
+        onSave={(dataUrl) => {
+          setPendingAvatarDataUrl(dataUrl);
+          setRemovePendingAvatar(false);
+          setAvatarCropState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' });
+        }}
+      />
+
       {/* Create / Edit User Dialog */}
       <ModalDialog
         open={formOpen}
@@ -534,6 +585,62 @@ export default function UserManagementPage({ navContext }) {
             <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB] border-b border-[#E2E8F0] pb-1.5">
               1. Personal Information
             </h3>
+            <div>
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Profile Photo (JPG, PNG, WEBP · Max 5 MB)</label>
+              <div className="flex items-center gap-3">
+                <UserAvatar
+                  src={removePendingAvatar ? '' : pendingAvatarDataUrl || currentEditingAvatarUrl}
+                  name={form.employee_name || 'User'}
+                  className="w-14 h-14 ring-2 ring-[#DBEAFE]"
+                  textClassName="text-sm"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <label className="inline-flex items-center h-8 px-3 rounded-lg border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-semibold text-[#334155] cursor-pointer">
+                    {pendingAvatarDataUrl || (!removePendingAvatar && currentEditingAvatarUrl) ? 'Change Photo' : 'Upload Photo'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
+                          showToast('Allowed formats: JPG, JPEG, PNG, WEBP.', 'error');
+                          return;
+                        }
+                        if (file.size > 5 * 1024 * 1024) {
+                          showToast('Profile image must not exceed 5 MB.', 'error');
+                          return;
+                        }
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          setAvatarCropState({
+                            open: true,
+                            src: String(reader.result || ''),
+                            mime: file.type,
+                            name: file.name,
+                          });
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {(pendingAvatarDataUrl || (!removePendingAvatar && currentEditingAvatarUrl)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPendingAvatarDataUrl('');
+                        setRemovePendingAvatar(true);
+                      }}
+                      className="inline-flex items-center h-8 px-3 rounded-lg border border-rose-200 text-xs font-semibold text-rose-600 hover:bg-rose-50 cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
             <div>
               <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Employee Name *</label>
               <input required value={form.employee_name} onChange={(e) => setForm({ ...form, employee_name: e.target.value })} className="saas-input" />

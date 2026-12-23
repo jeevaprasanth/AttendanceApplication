@@ -34,6 +34,7 @@ import {
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useConfirm } from '../../context/ConfirmContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
+import UserAvatar from '../common/UserAvatar.jsx';
 
 export const USER_SETTINGS_MENU = [
   { id: 'appearance', label: 'Appearance', labelKey: 'settings.appearance', icon: Palette },
@@ -396,8 +397,8 @@ export default function Sidebar({
                 collapsed ? 'p-2.5 gap-3 md:justify-center md:p-2' : 'p-2.5 gap-3'
               }`}
             >
-              <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-[#7dd3fc] via-[#2563eb] to-[#1d4ed8] text-white font-bold text-xs flex items-center justify-center shrink-0 ring-2 ring-white/30">
-                {initials}
+              <div className="relative w-8 h-8 rounded-full shrink-0 ring-2 ring-white/30">
+                <UserAvatar src={user?.profile_image_url} name={fullName} className="w-8 h-8" textClassName="text-xs" />
                 <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#34d399] border-2 border-[#081536]" />
               </div>
               <div className={`min-w-0 flex-1 ${collapsed ? 'md:hidden' : ''}`}>
@@ -418,8 +419,8 @@ export default function Sidebar({
                 collapsed ? 'p-2.5 gap-3 md:justify-center md:p-2' : 'p-2.5 gap-3'
               }`}
             >
-              <div className="relative w-8 h-8 rounded-full bg-gradient-to-br from-[#7dd3fc] via-[#2563eb] to-[#1d4ed8] text-white font-bold text-xs flex items-center justify-center shrink-0 ring-2 ring-white/30">
-                {initials}
+              <div className="relative w-8 h-8 rounded-full shrink-0 ring-2 ring-white/30">
+                <UserAvatar src={user?.profile_image_url} name={fullName} className="w-8 h-8" textClassName="text-xs" />
                 <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#34d399] border-2 border-[#081536]" />
               </div>
               <div className={`min-w-0 flex-1 ${collapsed ? 'md:hidden' : ''}`}>

@@ -22,6 +22,9 @@ import reportRoutes from './routes/reportRoutes.js';
 import searchRoutes from './routes/searchRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import updatesRoutes from './routes/updatesRoutes.js';
+import avatarRoutes from './routes/avatarRoutes.js';
+import orgTreeRoutes from './routes/orgTreeRoutes.js';
+import regularizationRoutes from './routes/regularizationRoutes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -118,6 +121,9 @@ app.use('/api/reports', reportRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/updates', updatesRoutes);
+app.use('/api/avatars', avatarRoutes);
+app.use('/api/org-tree', orgTreeRoutes);
+app.use('/api/regularizations', regularizationRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error('[API Error]', err);

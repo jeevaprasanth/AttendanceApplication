@@ -42,7 +42,7 @@ const USER_CATEGORIES = [
   { id: 'about', label: 'About Application', icon: Info },
 ];
 
-export default function UserSettingsPage({ onNavigate, modalCategory = null }) {
+export default function UserSettingsPage({ onNavigate, modalCategory = null, onClose }) {
   const { settings, appMeta, updateUserSettings, t } = useSettings();
   const { showToast } = useToast();
   const { confirm } = useConfirm();
@@ -223,8 +223,20 @@ export default function UserSettingsPage({ onNavigate, modalCategory = null }) {
                 <>
                   <button
                     type="button"
+                    disabled={saving}
                     className={BTN_SECONDARY}
-                    onClick={() => setDraft(settings)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setDraft({
+                        ...settings,
+                        notifications: {
+                          attendance_notifications: Boolean(settings?.notifications?.attendance_notifications),
+                          leave_approval_notifications: Boolean(settings?.notifications?.leave_approval_notifications),
+                          holiday_alerts: Boolean(settings?.notifications?.holiday_alerts),
+                        },
+                      });
+                      onClose?.();
+                    }}
                   >
                     {t('common.cancel', 'Cancel')}
                   </button>
@@ -404,8 +416,20 @@ export default function UserSettingsPage({ onNavigate, modalCategory = null }) {
                 <>
                   <button
                     type="button"
+                    disabled={saving}
                     className={BTN_SECONDARY}
-                    onClick={() => setDraft(settings)}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setDraft({
+                        ...settings,
+                        notifications: {
+                          attendance_notifications: Boolean(settings?.notifications?.attendance_notifications),
+                          leave_approval_notifications: Boolean(settings?.notifications?.leave_approval_notifications),
+                          holiday_alerts: Boolean(settings?.notifications?.holiday_alerts),
+                        },
+                      });
+                      onClose?.();
+                    }}
                   >
                     {t('common.cancel', 'Cancel')}
                   </button>

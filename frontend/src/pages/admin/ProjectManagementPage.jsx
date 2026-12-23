@@ -337,8 +337,8 @@ export default function ProjectManagementPage({ navContext }) {
               <input required value={form.project_name} onChange={(e) => setForm({ ...form, project_name: e.target.value })} className="saas-input" />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Project Code *</label>
-              <input required value={form.project_code} onChange={(e) => setForm({ ...form, project_code: e.target.value })} placeholder="e.g. PRJ-101" className="saas-input" />
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Project Code (Optional)</label>
+              <input value={form.project_code} onChange={(e) => setForm({ ...form, project_code: e.target.value })} placeholder="Auto-generated if left blank" className="saas-input" />
             </div>
             <div>
               <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Start Date *</label>

@@ -85,6 +85,7 @@ export default function SettingsModalHost({ category, onClose, onNavigate }) {
                 <UserSettingsPage
                   key={`user-modal-${category}`}
                   modalCategory={category}
+                  onClose={onClose}
                   onNavigate={(target) => {
                     onClose?.();
                     onNavigate?.(target);

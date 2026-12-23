@@ -25,7 +25,9 @@ function mapUserRow(r, assignedProjects = []) {
     assigned_projects: normalizedProjects,
     role_id: r.RoleId,
     reporting_manager: r.ReportingManager,
+    reporting_manager_id: r.ReportingManagerId ? Number(r.ReportingManagerId) : null,
     reporting_manager_designation: r.ReportingManagerDesignation || '',
+    profile_image_url: r.ProfileImageUrl || '',
     contractor_name: r.ContractorName || '',
     joining_date: r.JoiningDate,
     user_status: r.Status,
@@ -48,7 +50,7 @@ const USER_SELECT_COLUMNS = `
   SELECT
     u.Id, u.EmployeeName, u.PSNumber, u.Username, u.PasswordHash, u.MustChangePassword,
     u.Email, u.MobileNumber, u.Designation, u.DepartmentId, u.ProjectId, u.RoleId,
-    u.ReportingManager, u.ReportingManagerDesignation, u.ContractorName,
+    u.ReportingManager, u.ReportingManagerId, u.ReportingManagerDesignation, u.ContractorName, u.ProfileImageUrl,
     u.JoiningDate, u.Status, u.CasualLeaveBalance, u.SickLeaveBalance,
     u.EarnedLeaveBalance, u.MonthlyLeaveEntitlement, u.CarryForwardLeave,
     u.AuthProvider, u.ExternalSsoId,
@@ -331,10 +333,10 @@ export const store = {
         `INSERT INTO users (
           EmployeeName, PSNumber, Username, PasswordHash, MustChangePassword,
           Email, MobileNumber, Designation, DepartmentId, ProjectId, RoleId,
-          ReportingManager, ReportingManagerDesignation, ContractorName, JoiningDate, Status,
+          ReportingManager, ReportingManagerId, ReportingManagerDesignation, ContractorName, JoiningDate, Status,
           CasualLeaveBalance, SickLeaveBalance, EarnedLeaveBalance,
-          MonthlyLeaveEntitlement, CarryForwardLeave, AuthProvider
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'LOCAL')`,
+          MonthlyLeaveEntitlement, CarryForwardLeave, ProfileImageUrl, AuthProvider
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'LOCAL')`,
         [
           payload.employee_name,
           payload.ps_number,
@@ -348,6 +350,7 @@ export const store = {
           primaryProjId,
           Number(payload.role_id || 2),
           payload.reporting_manager || null,
+          payload.reporting_manager_id ? Number(payload.reporting_manager_id) : null,
           payload.reporting_manager_designation || null,
           contractor,
           payload.joining_date || null,
@@ -357,6 +360,7 @@ export const store = {
           payload.leave_balance_earned ?? 15,
           Number(payload.monthly_leave_entitlement ?? 2),
           payload.carry_forward_leave ? 1 : 0,
+          payload.profile_image_url || null,
         ]
       );
       await syncUserProjects(conn, res.insertId, primaryProjId, payload.assigned_project_ids);
@@ -382,7 +386,9 @@ export const store = {
         department_id: 'DepartmentId',
         assigned_project_id: 'ProjectId',
         reporting_manager: 'ReportingManager',
+        reporting_manager_id: 'ReportingManagerId',
         reporting_manager_designation: 'ReportingManagerDesignation',
+        profile_image_url: 'ProfileImageUrl',
         contractor_name: 'ContractorName',
         email: 'Email',
         mobile_number: 'MobileNumber',

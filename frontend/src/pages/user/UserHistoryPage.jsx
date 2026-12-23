@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarCheck2, Clock, CheckCircle2, AlertTriangle, Filter } from 'lucide-react';
 import { apiRequest } from '../../utils/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -6,6 +6,8 @@ import StatusBadge from '../../components/common/StatusBadge.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import UserContractorReportsView from '../../components/reports/UserContractorReportsView.jsx';
+import MyRegularizationPanel from '../../components/attendance/MyRegularizationPanel.jsx';
+import { formatHoursMinutes } from '../../utils/formatDuration.js';
 import { useSearchDeepLink } from '../../utils/useSearchDeepLink.js';
 
 const PAGE_SIZE = 10;
@@ -87,6 +89,21 @@ export default function UserHistoryPage({ navContext }) {
       });
   }, [calendarDays, todayStr]);
 
+  const [mpDates, setMpDates] = useState(new Set());
+
+  const loadMpDates = useCallback(async () => {
+    try {
+      const res = await apiRequest('/regularizations/my');
+      setMpDates(new Set(res.mp_dates || []));
+    } catch {
+      setMpDates(new Set());
+    }
+  }, []);
+
+  useEffect(() => {
+    loadMpDates();
+  }, [loadMpDates]);
+
   const monthlySummary = useMemo(() => {
     const groups = new Map();
     for (const r of records) {
@@ -152,7 +169,7 @@ export default function UserHistoryPage({ navContext }) {
           
         </div>
 
-        <div className="grid grid-cols-3 sm:inline-flex rounded-[12px] border border-[#E2E8F0] dark:border-[#304363] bg-white dark:bg-[#162238] p-1 w-full sm:w-auto shadow-xs">
+        <div className="grid grid-cols-2 sm:inline-flex rounded-[12px] border border-[#E2E8F0] dark:border-[#304363] bg-white dark:bg-[#162238] p-1 w-full sm:w-auto shadow-xs gap-1">
           <button
             type="button"
             onClick={() => setView('daily')}
@@ -163,6 +180,17 @@ export default function UserHistoryPage({ navContext }) {
             }`}
           >
             Daily Records
+          </button>
+          <button
+            type="button"
+            onClick={() => setView('regularization')}
+            className={`px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-[8px] transition-all cursor-pointer ${
+              view === 'regularization'
+                ? 'bg-[#2563EB] text-white shadow-xs'
+                : 'text-[#64748B] dark:text-[#A8B6CC] hover:text-[#0F172A] dark:hover:text-white'
+            }`}
+          >
+            My Regularization
           </button>
           <button
             type="button"
@@ -191,6 +219,8 @@ export default function UserHistoryPage({ navContext }) {
 
       {view === 'reports' ? (
         <UserContractorReportsView embedded />
+      ) : view === 'regularization' ? (
+        <MyRegularizationPanel onSubmitted={loadMpDates} />
       ) : (
         <>
 
@@ -311,14 +341,24 @@ export default function UserHistoryPage({ navContext }) {
                 <tbody>
                   {pagedRows.map((r) => (
                     <tr key={r.id} data-search-row={`att-${r.id}`}>
-                      <td className="font-semibold text-[#0F172A] whitespace-nowrap">{r.attendance_date}</td>
+                      <td className="font-semibold text-[#0F172A] whitespace-nowrap">
+                        <span>{r.attendance_date}</span>
+                        {mpDates.has(r.attendance_date) && (
+                          <span
+                            title="Missed Punch Regularized"
+                            className="ml-1.5 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300"
+                          >
+                            MP
+                          </span>
+                        )}
+                      </td>
                       <td className="text-xs font-medium text-[#0F172A] dark:text-[#E2E8F0]">
                         {r.project_name_display}
                       </td>
                       <td className="text-[#64748B] tabular-nums">{r.punch_in_time || '—'}</td>
                       <td className="text-[#64748B] tabular-nums">{r.punch_out_time || '—'}</td>
                       <td className="text-center font-semibold text-[#2563EB] tabular-nums">
-                        {Number(r.total_working_hours || 0).toFixed(2)}h
+                        {formatHoursMinutes(r.total_working_hours)}
                       </td>
                       <td className="text-right">
                         <StatusBadge status={r.attendance_status} />

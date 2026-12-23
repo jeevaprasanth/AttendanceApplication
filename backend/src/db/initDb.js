@@ -81,6 +81,33 @@ export async function initializeDatabase() {
         `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN CarryForwardLeave TINYINT(1) NOT NULL DEFAULT 0 AFTER MonthlyLeaveEntitlement`
       );
     }
+    if (!userColNames.has('ProfileImageUrl')) {
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN ProfileImageUrl VARCHAR(500) NULL AFTER CarryForwardLeave`
+      );
+    }
+    if (!userColNames.has('ReportingManagerId')) {
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN ReportingManagerId INT NULL AFTER ReportingManager`
+      );
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.users ADD INDEX IX_users_ReportingManagerId (ReportingManagerId)`
+      );
+    }
+
+    // Safe one-time backfill for ReportingManagerId when ReportingManager text uniquely matches an active user
+    await bootstrapConn.query(
+      `UPDATE \`${mysqlConfig.database}\`.users u
+       INNER JOIN \`${mysqlConfig.database}\`.users m
+         ON LOWER(TRIM(u.ReportingManager)) = LOWER(TRIM(m.EmployeeName))
+        AND m.IsDeleted = 0
+        AND m.Id <> u.Id
+       SET u.ReportingManagerId = m.Id
+       WHERE u.IsDeleted = 0
+         AND u.ReportingManagerId IS NULL
+         AND u.ReportingManager IS NOT NULL
+         AND TRIM(u.ReportingManager) <> ''`
+    );
 
     const [holidayCols] = await bootstrapConn.query(
       `SELECT COLUMN_NAME
@@ -301,6 +328,132 @@ export async function initializeDatabase() {
          (Id, AutoCheckEnabled, NotifyUsersEnabled, ReleaseChannel)
        SELECT 1, 1, 1, 'stable'
        WHERE NOT EXISTS (SELECT 1 FROM \`${mysqlConfig.database}\`.application_update_settings WHERE Id = 1)`
+    );
+
+    // Private per-manager Organization Reporting Tree configurations (legacy JSON container kept intact)
+    await bootstrapConn.query(
+      `CREATE TABLE IF NOT EXISTS \`${mysqlConfig.database}\`.org_reporting_trees (
+        ManagerUserId INT NOT NULL,
+        NodesJson MEDIUMTEXT NOT NULL,
+        UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT PK_org_reporting_trees PRIMARY KEY (ManagerUserId),
+        CONSTRAINT FK_org_reporting_trees_manager FOREIGN KEY (ManagerUserId) REFERENCES users(Id) ON DELETE CASCADE ON UPDATE RESTRICT
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+    );
+
+    // Relational unlimited-depth Organization Reporting Tree nodes
+    await bootstrapConn.query(
+      `CREATE TABLE IF NOT EXISTS \`${mysqlConfig.database}\`.org_reporting_tree_nodes (
+        Id INT AUTO_INCREMENT NOT NULL,
+        ManagerUserId INT NOT NULL,
+        EmployeeUserId INT NOT NULL,
+        ParentUserId INT NOT NULL,
+        OrderIndex INT NOT NULL DEFAULT 0,
+        CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT PK_org_reporting_tree_nodes PRIMARY KEY (Id),
+        CONSTRAINT UQ_org_tree_manager_employee UNIQUE (ManagerUserId, EmployeeUserId),
+        CONSTRAINT FK_org_tree_manager FOREIGN KEY (ManagerUserId) REFERENCES users(Id) ON DELETE CASCADE ON UPDATE RESTRICT,
+        CONSTRAINT FK_org_tree_employee FOREIGN KEY (EmployeeUserId) REFERENCES users(Id) ON DELETE CASCADE ON UPDATE RESTRICT,
+        CONSTRAINT FK_org_tree_parent FOREIGN KEY (ParentUserId) REFERENCES users(Id) ON DELETE CASCADE ON UPDATE RESTRICT,
+        INDEX IX_org_tree_manager_parent (ManagerUserId, ParentUserId, OrderIndex)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+    );
+
+    // MySQL MEDIUMBLOB storage for optimized cropped profile images
+    await bootstrapConn.query(
+      `CREATE TABLE IF NOT EXISTS \`${mysqlConfig.database}\`.user_profile_images (
+        UserId INT NOT NULL,
+        ImageData MEDIUMBLOB NOT NULL,
+        MimeType VARCHAR(32) NOT NULL,
+        FileSizeBytes INT NOT NULL,
+        UpdatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        CONSTRAINT PK_user_profile_images PRIMARY KEY (UserId),
+        CONSTRAINT FK_user_profile_images_user FOREIGN KEY (UserId) REFERENCES users(Id) ON DELETE CASCADE ON UPDATE RESTRICT
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+    );
+
+    // Safe additive ManagerUserId column on leave_requests for strict manager-based request routing
+    const [leaveCols] = await bootstrapConn.query(
+      `SELECT COLUMN_NAME
+       FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'leave_requests'`,
+      [mysqlConfig.database]
+    );
+    const leaveColNames = new Set(leaveCols.map((c) => c.COLUMN_NAME));
+    if (!leaveColNames.has('ManagerUserId')) {
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.leave_requests ADD COLUMN ManagerUserId INT NULL AFTER UserId`
+      );
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.leave_requests ADD INDEX IX_leave_requests_ManagerUserId (ManagerUserId)`
+      );
+    }
+    await bootstrapConn.query(
+      `UPDATE \`${mysqlConfig.database}\`.leave_requests lr
+       INNER JOIN \`${mysqlConfig.database}\`.users u ON u.Id = lr.UserId
+       SET lr.ManagerUserId = u.ReportingManagerId
+       WHERE lr.ManagerUserId IS NULL AND u.ReportingManagerId IS NOT NULL`
+    );
+
+    // Safe additive leave_type_allocations table for multi-type leave requests & LOP tracking
+    await bootstrapConn.query(
+      `CREATE TABLE IF NOT EXISTS \`${mysqlConfig.database}\`.leave_type_allocations (
+        Id INT AUTO_INCREMENT NOT NULL,
+        LeaveRequestId INT NOT NULL,
+        LeaveType VARCHAR(40) NOT NULL,
+        AllocatedDays DECIMAL(4,1) NOT NULL,
+        CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT PK_leave_type_allocations PRIMARY KEY (Id),
+        CONSTRAINT FK_lta_leave_request FOREIGN KEY (LeaveRequestId) REFERENCES leave_requests(Id) ON DELETE CASCADE ON UPDATE RESTRICT,
+        INDEX IX_lta_request (LeaveRequestId),
+        INDEX IX_lta_type (LeaveType)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
+    );
+
+    // Widen CK_leave_Type safely to support Paid Leave, Optional Leave, and LOP - Loss of Pay
+    const [leaveChecks] = await bootstrapConn.query(
+      `SELECT CHECK_CLAUSE
+       FROM INFORMATION_SCHEMA.CHECK_CONSTRAINTS
+       WHERE CONSTRAINT_SCHEMA = ? AND CONSTRAINT_NAME = 'CK_leave_Type'`,
+      [mysqlConfig.database]
+    );
+    if (leaveChecks.length > 0 && !String(leaveChecks[0].CHECK_CLAUSE || '').includes('LOP - Loss of Pay')) {
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.leave_requests DROP CHECK CK_leave_Type`
+      );
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.leave_requests
+         ADD CONSTRAINT CK_leave_Type
+         CHECK (LeaveType IN ('Casual Leave', 'Sick Leave', 'Earned Leave', 'Optional Leave', 'Paid Leave', 'LOP - Loss of Pay', 'Unpaid Leave'))`
+      );
+    }
+
+    // Missed Punch Regularization requests table (separate from ordinary punch records)
+    await bootstrapConn.query(
+      `CREATE TABLE IF NOT EXISTS \`${mysqlConfig.database}\`.attendance_regularizations (
+        Id INT AUTO_INCREMENT NOT NULL,
+        UserId INT NOT NULL,
+        ManagerUserId INT NOT NULL,
+        AttendanceDate DATE NOT NULL,
+        RegularizationType VARCHAR(40) NOT NULL DEFAULT 'Missed Punch',
+        OriginalPunchIn TIME NULL,
+        OriginalPunchOut TIME NULL,
+        RequestedPunchIn TIME NULL,
+        RequestedPunchOut TIME NULL,
+        TotalWorkingHours DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+        Remarks VARCHAR(1000) NOT NULL,
+        Status VARCHAR(20) NOT NULL DEFAULT 'Pending',
+        ManagerRemarks VARCHAR(500) NULL,
+        ReviewedBy INT NULL,
+        ReviewedAt DATETIME NULL,
+        CreatedAt DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        CONSTRAINT PK_attendance_regularizations PRIMARY KEY (Id),
+        CONSTRAINT FK_reg_user FOREIGN KEY (UserId) REFERENCES users(Id) ON DELETE CASCADE ON UPDATE RESTRICT,
+        CONSTRAINT FK_reg_manager FOREIGN KEY (ManagerUserId) REFERENCES users(Id) ON DELETE RESTRICT ON UPDATE RESTRICT,
+        INDEX IX_reg_user_date (UserId, AttendanceDate),
+        INDEX IX_reg_manager_status (ManagerUserId, Status)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`
     );
   } finally {
     await bootstrapConn.end();

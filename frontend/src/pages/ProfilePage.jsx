@@ -6,6 +6,7 @@ import {
   Briefcase,
   Building2,
   Calendar,
+  Camera,
   CheckCircle2,
   Code2,
   Contact,
@@ -23,6 +24,10 @@ import {
   Users,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { apiRequest } from '../utils/api.js';
+import UserAvatar from '../components/common/UserAvatar.jsx';
+import ImageCropModal from '../components/common/ImageCropModal.jsx';
 import StatusBadge from '../components/common/StatusBadge.jsx';
 import { EASE_PREMIUM } from '../components/common/MotionPrimitives.jsx';
 import { useSearchDeepLink } from '../utils/useSearchDeepLink.js';
@@ -100,7 +105,64 @@ function ProfileInfoCard({ icon: Icon, label, value, accent = 'blue', badge = nu
 }
 
 export default function ProfilePage({ navContext }) {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const { showToast } = useToast();
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [cropState, setCropState] = useState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' });
+
+  const handleAvatarUpload = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
+      showToast('Allowed formats: JPG, JPEG, PNG, WEBP.', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Profile image must not exceed 5 MB.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCropState({
+        open: true,
+        src: String(reader.result || ''),
+        mime: file.type,
+        name: file.name,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveCroppedAvatar = async (croppedDataUrl) => {
+    setAvatarBusy(true);
+    try {
+      await apiRequest('/avatars/me', {
+        method: 'POST',
+        body: { image_data_url: croppedDataUrl },
+      });
+      await refreshUser?.();
+      setCropState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' });
+      showToast('Profile image updated successfully.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Unable to upload profile image.', 'error');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarBusy(true);
+    try {
+      await apiRequest('/avatars/me', { method: 'DELETE' });
+      await refreshUser?.();
+      showToast('Profile image removed.', 'info');
+    } catch (err) {
+      showToast(err.message || 'Unable to remove profile image.', 'error');
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
   const prefersReducedMotion = useReducedMotion();
   const [activeTab, setActiveTab] = useState('overview');
 
@@ -249,20 +311,48 @@ export default function ProfilePage({ navContext }) {
                   background: 'linear-gradient(135deg, #2563EB, #4F6DF5, #6366F1)',
                 }}
               >
-                <div className="w-[90px] h-[90px] md:w-[120px] md:h-[120px] rounded-full border-[4px] border-white dark:border-[#162238] bg-gradient-to-br from-[#2563EB] via-[#4F6DF5] to-[#6366F1] flex items-center justify-center text-white select-none">
-                  <span className="text-2xl md:text-4xl font-bold tracking-tight drop-shadow-xs">
-                    {initials}
-                  </span>
+                <div className="w-[90px] h-[90px] md:w-[120px] md:h-[120px] rounded-full border-[4px] border-white dark:border-[#162238] overflow-hidden bg-gradient-to-br from-[#2563EB] via-[#4F6DF5] to-[#6366F1] flex items-center justify-center text-white select-none">
+                  <UserAvatar
+                    src={user?.profile_image_url}
+                    name={fullName}
+                    className="w-full h-full"
+                    textClassName="text-2xl md:text-4xl tracking-tight"
+                  />
                 </div>
               </div>
-              {user?.user_status === 'Active' && (
-                <span
-                  title="Active Employee"
-                  className="absolute bottom-1.5 right-1.5 md:bottom-2 md:right-2 w-5 h-5 md:w-6 md:h-6 rounded-full bg-[#10B981] border-[3px] border-white dark:border-[#162238] shadow-sm flex items-center justify-center"
+              <label
+                title="Upload and crop profile photo (JPG, PNG, WEBP, max 5 MB)"
+                className="absolute bottom-1 right-1 md:bottom-1.5 md:right-1.5 w-8 h-8 rounded-full bg-[#2563EB] hover:bg-[#1D4ED8] text-white border-[2.5px] border-white dark:border-[#162238] shadow-md flex items-center justify-center cursor-pointer transition-transform hover:scale-105"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <input
+                  type="file"
+                  accept="image/jpeg,image/jpg,image/png,image/webp"
+                  className="hidden"
+                  disabled={avatarBusy}
+                  onChange={handleAvatarUpload}
+                />
+              </label>
+              {user?.profile_image_url && (
+                <button
+                  type="button"
+                  disabled={avatarBusy}
+                  onClick={handleRemoveAvatar}
+                  title="Remove profile photo"
+                  className="absolute -bottom-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10.5px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
                 >
-                  <CheckCircle2 className="w-3 h-3 text-white hidden md:block" />
-                </span>
+                  Remove photo
+                </button>
               )}
+              <ImageCropModal
+                open={cropState.open}
+                imageSrc={cropState.src}
+                fileName={cropState.name}
+                mimeType={cropState.mime}
+                saving={avatarBusy}
+                onCancel={() => setCropState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' })}
+                onSave={handleSaveCroppedAvatar}
+              />
             </motion.div>
 
             {/* Instagram-Style Header Metadata */}

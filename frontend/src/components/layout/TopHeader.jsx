@@ -15,6 +15,7 @@ import { useConfirm } from '../../context/ConfirmContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import { getNavRouteMeta } from './Sidebar.jsx';
 import GlobalSearchBar from './GlobalSearchBar.jsx';
+import UserAvatar from '../common/UserAvatar.jsx';
 import { EASE_PREMIUM } from '../common/MotionPrimitives.jsx';
 
 export default function TopHeader({
@@ -202,8 +203,8 @@ export default function TopHeader({
             <span className="hidden sm:inline text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] max-w-[120px] xl:max-w-[180px] truncate">
               {fullName}
             </span>
-            <div className="relative w-9 h-9 rounded-full bg-gradient-to-br from-[#4F6DF5] to-[#1E40AF] text-white text-xs font-bold flex items-center justify-center ring-2 ring-blue-100 dark:ring-[#304363] hover:ring-blue-300 dark:hover:ring-[#5B7CFA] shadow-sm transition-all duration-200 shrink-0">
-              <span>{initials}</span>
+            <div className="relative w-9 h-9 rounded-full ring-2 ring-blue-100 dark:ring-[#304363] hover:ring-blue-300 dark:hover:ring-[#5B7CFA] shadow-sm transition-all duration-200 shrink-0">
+              <UserAvatar src={user?.profile_image_url} name={fullName} className="w-9 h-9" textClassName="text-xs" />
               <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#10B981] border-2 border-white dark:border-[#111B30]" />
             </div>
           </button>

@@ -275,35 +275,27 @@ router.post('/punch-out', requireAuth, requirePasswordChanged, async (req, res) 
     const clientRequestId = String(req.body?.clientRequestId || '').trim().slice(0, 80);
     const cacheKey = clientRequestId ? `${req.user.id}:out:${dateStr}:${clientRequestId}` : null;
 
-    const rawProjectId = req.body?.projectId ?? req.body?.project_id;
-    if (rawProjectId === undefined || rawProjectId === null || String(rawProjectId).trim() === '') {
-      return res.status(400).json({
-        error: 'Project selection is mandatory. Please select the project you worked on today before punching out.',
-      });
-    }
-
-    const parsedProjectId = Number(rawProjectId);
-    if (!Number.isInteger(parsedProjectId) || parsedProjectId <= 0) {
-      return res.status(400).json({ error: 'Invalid project selected. Please choose a valid authorized project.' });
-    }
-
     if (String(req.user?.user_status || 'Active').toUpperCase() !== 'ACTIVE') {
       return res.status(403).json({ error: 'Your account is inactive and cannot record attendance.' });
     }
 
-    const authorizedInfo = await store.getAuthorizedPunchProjects();
-    const authorizedProject = authorizedInfo.projects.find((p) => Number(p.id) === parsedProjectId);
-    if (!authorizedProject) {
-      return res.status(400).json({
-        error: 'Selected project does not exist or is not Active.',
-      });
+    // Project selection is no longer mandatory during Punch Out; use provided project or employee's assigned project
+    const rawProjectId = req.body?.projectId ?? req.body?.project_id;
+    let resolvedProjectId =
+      rawProjectId !== undefined && rawProjectId !== null && String(rawProjectId).trim() !== ''
+        ? Number(rawProjectId)
+        : req.user?.assigned_project_id
+          ? Number(req.user.assigned_project_id)
+          : Array.isArray(req.user?.assigned_project_ids) && req.user.assigned_project_ids[0]
+            ? Number(req.user.assigned_project_ids[0])
+            : null;
+    if (resolvedProjectId !== null && (!Number.isInteger(resolvedProjectId) || resolvedProjectId <= 0)) {
+      resolvedProjectId = null;
     }
 
     if (cacheKey && punchIdempotencyCache.has(cacheKey)) {
       const cached = punchIdempotencyCache.get(cacheKey);
-      if (Number(cached?.project_id) === parsedProjectId) {
-        return res.json({ record: cached, deduplicated: true, serverTimestamp: Date.now() });
-      }
+      return res.json({ record: cached, deduplicated: true, serverTimestamp: Date.now() });
     }
 
     const existingList = await store.getAttendance({ userId: req.user.id, date: dateStr });
@@ -325,7 +317,7 @@ router.post('/punch-out', requireAuth, requirePasswordChanged, async (req, res) 
       punch_out_time: timeStr,
       total_working_hours: totalHours,
       attendance_status: 'Present',
-      project_id: authorizedProject.id,
+      project_id: resolvedProjectId ?? existing.project_id ?? null,
       is_early_logout: false,
       early_exit: false,
       early_exit_reason: null,

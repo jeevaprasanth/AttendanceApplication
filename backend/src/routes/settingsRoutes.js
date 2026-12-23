@@ -394,13 +394,29 @@ router.get('/notifications', requireAuth, async (req, res) => {
     const items = [];
 
     if (isAdmin) {
+      const managerId = Number(req.user.id);
+      const [[managerRow]] = await getPool().query(
+        'SELECT EmployeeName FROM users WHERE Id = ? AND IsDeleted = 0',
+        [managerId]
+      );
+      const managerName = managerRow?.EmployeeName || '';
+
+      // Strict manager-based isolation: ONLY notifications for employees assigned to THIS Admin
       const [leaves] = await getPool().query(
         `SELECT lr.Id, lr.LeaveType, lr.StartDate, lr.EndDate, lr.TotalDays, lr.Status,
                 lr.CreatedAt, u.EmployeeName
          FROM leave_requests lr
          INNER JOIN users u ON u.Id = lr.UserId
+         WHERE u.IsDeleted = 0
+           AND u.Id <> ?
+           AND (
+             lr.ManagerUserId = ?
+             OR u.ReportingManagerId = ?
+             OR (u.ReportingManagerId IS NULL AND u.ReportingManager IS NOT NULL AND LOWER(TRIM(u.ReportingManager)) = LOWER(TRIM(?)))
+           )
          ORDER BY lr.CreatedAt DESC
-         LIMIT 15`
+         LIMIT 15`,
+        [managerId, managerId, managerId, managerName]
       );
       for (const l of leaves) {
         const key = `admin-lv-${l.Id}-${l.Status}`;
@@ -420,8 +436,15 @@ router.get('/notifications', requireAuth, async (req, res) => {
                 u.EmployeeName
          FROM attendance a
          INNER JOIN users u ON u.Id = a.UserId
+         WHERE u.IsDeleted = 0
+           AND u.Id <> ?
+           AND (
+             u.ReportingManagerId = ?
+             OR (u.ReportingManagerId IS NULL AND u.ReportingManager IS NOT NULL AND LOWER(TRIM(u.ReportingManager)) = LOWER(TRIM(?)))
+           )
          ORDER BY a.AttendanceDate DESC, a.Id DESC
-         LIMIT 10`
+         LIMIT 10`,
+        [managerId, managerId, managerName]
       );
       for (const a of att) {
         const key = `admin-att-${a.Id}-${a.PunchOutTime ? 'out' : 'in'}`;

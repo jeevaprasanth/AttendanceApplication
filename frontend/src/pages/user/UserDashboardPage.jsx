@@ -26,6 +26,7 @@ import {
   Legend,
 } from 'recharts';
 import { apiRequest } from '../../utils/api.js';
+import { formatHoursMinutes } from '../../utils/formatDuration.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import AnimatedCounter from '../../components/common/AnimatedCounter.jsx';
@@ -156,7 +157,8 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
     if (busyAction) return;
     setPunchModalError('');
     setMsg((prev) => (prev.type === 'error' ? { type: '', text: '' } : prev));
-    setPunchModalOpen(true);
+    // Project selection is no longer required during Punch Out; execute directly
+    handleConfirmPunchOut(null);
   };
 
   const handleConfirmPunchOut = async (projectId) => {
@@ -793,7 +795,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
                     <td className="font-medium tabular-nums">{r.punch_in_time || '—'}</td>
                     <td className="font-medium tabular-nums">{r.punch_out_time || '—'}</td>
                     <td className="text-center font-semibold tabular-nums">
-                      {Number(r.total_working_hours || 0).toFixed(2)}h
+                      {formatHoursMinutes(r.total_working_hours)}
                     </td>
                     <td className="text-right">
                       <StatusBadge status={r.attendance_status} />

@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarCheck2, Filter, Search, CheckCircle2, Clock3, AlertTriangle, ClipboardList } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
 import { apiRequest } from '../../utils/api.js';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
+import AdminRegularizationsPanel from '../../components/admin/AdminRegularizationsPanel.jsx';
+import { formatHoursMinutes } from '../../utils/formatDuration.js';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import ChartContainer from '../../components/common/ChartContainer.jsx';
 import { useSearchDeepLink } from '../../utils/useSearchDeepLink.js';
@@ -13,6 +15,7 @@ const VIEW_MODES = [
   { id: 'all', label: 'All Attendance' },
   { id: 'today', label: "Today's Attendance" },
   { id: 'absent', label: 'Absent Employees' },
+  { id: 'regularizations', label: 'Missed Punch Requests' },
 ];
 
 export default function AdminAttendancePage({ navContext }) {
@@ -51,7 +54,7 @@ export default function AdminAttendancePage({ navContext }) {
     setPage(1);
   });
 
-  useEffect(() => {
+  const loadAttendance = useCallback(() => {
     const qs = new URLSearchParams();
     if (mode !== 'all') qs.set('filterMode', mode);
     if (dateFilter) qs.set('date', dateFilter);
@@ -66,6 +69,10 @@ export default function AdminAttendancePage({ navContext }) {
       })
       .catch(console.error);
   }, [mode, dateFilter, employeeId, projectId, departmentId]);
+
+  useEffect(() => {
+    loadAttendance();
+  }, [loadAttendance]);
 
   const filteredRecords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -148,6 +155,11 @@ export default function AdminAttendancePage({ navContext }) {
         ))}
       </div>
 
+      {/* Tab Content */}
+      {mode === 'regularizations' ? (
+        <AdminRegularizationsPanel onReviewed={loadAttendance} />
+      ) : (
+        <>
       {/* Filters + Breakdown Chart */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         <div className="xl:col-span-7 min-w-0 app-card p-4 sm:p-5 h-full flex flex-col justify-between gap-4">
@@ -307,7 +319,7 @@ export default function AdminAttendancePage({ navContext }) {
                     <td className="px-5 py-3.5 font-medium tabular-nums">{r.punch_in_time || '—'}</td>
                     <td className="px-5 py-3.5 font-medium tabular-nums">{r.punch_out_time || '—'}</td>
                     <td className="px-5 py-3.5 text-center font-semibold tabular-nums">
-                      {Number(r.total_working_hours || 0).toFixed(2)}h
+                      {formatHoursMinutes(r.total_working_hours)}
                     </td>
                     <td className="px-5 py-3.5 text-right"><StatusBadge status={r.attendance_status} /></td>
                   </tr>
@@ -325,6 +337,8 @@ export default function AdminAttendancePage({ navContext }) {
           onPageChange={setPage}
         />
       </div>
+        </>
+      )}
     </div>
   );
 }

@@ -1,0 +1,764 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Network,
+  Save,
+  Plus,
+  X,
+  ArrowLeft,
+  ArrowRight,
+  GripVertical,
+  RefreshCw,
+  AlertCircle,
+  Camera,
+} from 'lucide-react';
+import { apiRequest } from '../../utils/api.js';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { useToast } from '../../context/ToastContext.jsx';
+import UserAvatar from '../common/UserAvatar.jsx';
+import ImageCropModal from '../common/ImageCropModal.jsx';
+
+function ProfileCardContent({ person }) {
+  return (
+    <div className="flex flex-col items-center text-center">
+      <UserAvatar
+        src={person?.profile_image_url}
+        name={person?.employee_name}
+        className="w-16 h-16 ring-2 ring-[#DBEAFE] dark:ring-[#304363] shadow-sm"
+        textClassName="text-base"
+      />
+      <div className="mt-2.5 text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-snug line-clamp-2 max-w-full">
+        {person?.employee_name || '—'}
+      </div>
+      <div className="mt-0.5 text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] leading-snug line-clamp-2 max-w-full">
+        {person?.designation || 'Employee'}
+      </div>
+    </div>
+  );
+}
+
+function collectDescendants(nodes, rootId) {
+  const result = new Set();
+  const stack = [Number(rootId)];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const n of nodes) {
+      if (Number(n.parent_user_id) === cur && !result.has(Number(n.user_id))) {
+        result.add(Number(n.user_id));
+        stack.push(Number(n.user_id));
+      }
+    }
+  }
+  return result;
+}
+
+function serializeNodes(nodes) {
+  return JSON.stringify(
+    [...nodes]
+      .sort((a, b) => a.parent_user_id - b.parent_user_id || a.order_index - b.order_index || a.user_id - b.user_id)
+      .map((n) => ({
+        user_id: Number(n.user_id),
+        parent_user_id: Number(n.parent_user_id),
+        order_index: Number(n.order_index),
+      }))
+  );
+}
+
+function TreeBranch({
+  node,
+  managerId,
+  empMap,
+  childrenMap,
+  allTreeNodes,
+  dropTargetId,
+  onDragStartNode,
+  onDragEndNode,
+  onSetDropTarget,
+  onDropOnParent,
+  onChangeParent,
+  onMoveSibling,
+  onRequestRemove,
+}) {
+  const emp = empMap.get(Number(node.user_id));
+  if (!emp) return null;
+  const children = (childrenMap.get(Number(node.user_id)) || []).sort(
+    (a, b) => a.order_index - b.order_index
+  );
+  const siblings = (childrenMap.get(Number(node.parent_user_id)) || []).sort(
+    (a, b) => a.order_index - b.order_index
+  );
+  const sibIdx = siblings.findIndex((s) => s.user_id === node.user_id);
+
+  const descendants = collectDescendants(allTreeNodes, node.user_id);
+  const validParents = allTreeNodes
+    .filter((n) => n.user_id !== node.user_id && !descendants.has(n.user_id))
+    .map((n) => empMap.get(n.user_id))
+    .filter(Boolean);
+
+  const isDropOver = dropTargetId === Number(node.user_id);
+
+  return (
+    <div className="relative flex flex-col items-center">
+      {/* Node Card */}
+      <div
+        draggable
+        onDragStart={(e) => {
+          e.stopPropagation();
+          onDragStartNode(e, node.user_id, 'tree');
+        }}
+        onDragEnd={onDragEndNode}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onSetDropTarget(Number(node.user_id));
+        }}
+        onDragLeave={(e) => {
+          e.stopPropagation();
+          if (dropTargetId === Number(node.user_id)) onSetDropTarget(null);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onDropOnParent(e, Number(node.user_id));
+        }}
+        className={`group relative w-[186px] rounded-[16px] border-2 bg-white dark:bg-[#162238] p-4 shadow-sm cursor-grab active:cursor-grabbing transition-all ${
+          isDropOver
+            ? 'border-[#2563EB] bg-[#EFF6FF]/80 dark:bg-[#1E3A8A]/30 ring-4 ring-[#2563EB]/20 scale-[1.02]'
+            : 'border-[#CBD5E1] dark:border-[#304363] hover:border-[#60A5FA]'
+        }`}
+      >
+        <div className="absolute top-2 left-2 text-[#94A3B8] opacity-60 group-hover:opacity-100">
+          <GripVertical className="w-3.5 h-3.5" />
+        </div>
+        <button
+          type="button"
+          onClick={() => onRequestRemove(node)}
+          aria-label={`Remove ${emp.employee_name} from tree`}
+          title="Remove from tree"
+          className="absolute top-2 right-2 w-6 h-6 rounded-full text-[#64748B] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15 flex items-center justify-center transition-colors cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+
+        <ProfileCardContent person={emp} />
+
+        {/* Accessible keyboard controls: Reorder + Parent selector */}
+        <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-[#24344F] space-y-2">
+          <select
+            value={Number(node.parent_user_id)}
+            onChange={(e) => onChangeParent(node.user_id, Number(e.target.value))}
+            aria-label={`Parent for ${emp.employee_name}`}
+            className="w-full h-7 px-2 rounded-lg border border-[#E2E8F0] dark:border-[#304363] bg-slate-50 dark:bg-[#111B30] text-[10.5px] font-medium text-[#334155] dark:text-[#CBD5E1] cursor-pointer"
+          >
+            <option value={managerId}>Reports to: Manager (Root)</option>
+            {validParents.map((p) => (
+              <option key={p.id} value={p.id}>
+                Under: {p.employee_name}
+              </option>
+            ))}
+          </select>
+
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              disabled={sibIdx <= 0}
+              onClick={() => onMoveSibling(node.user_id, -1)}
+              aria-label={`Move ${emp.employee_name} left`}
+              className="p-1 rounded border border-[#E2E8F0] dark:border-[#304363] text-[#64748B] hover:text-[#2563EB] disabled:opacity-30 cursor-pointer"
+            >
+              <ArrowLeft className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              disabled={sibIdx < 0 || sibIdx >= siblings.length - 1}
+              onClick={() => onMoveSibling(node.user_id, 1)}
+              aria-label={`Move ${emp.employee_name} right`}
+              className="p-1 rounded border border-[#E2E8F0] dark:border-[#304363] text-[#64748B] hover:text-[#2563EB] disabled:opacity-30 cursor-pointer"
+            >
+              <ArrowRight className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Recursive Children */}
+      {children.length > 0 && (
+        <div className="flex flex-col items-center">
+          <div className="w-0.5 h-6 bg-[#93C5FD] dark:bg-[#3B82F6]/70" />
+          <div className="relative flex items-start justify-center gap-5 pt-6">
+            {children.length > 1 && (
+              <div
+                aria-hidden="true"
+                className="absolute top-0 left-[93px] right-[93px] h-0.5 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
+              />
+            )}
+            {children.map((child) => (
+              <div key={child.user_id} className="relative flex flex-col items-center">
+                <div
+                  aria-hidden="true"
+                  className="absolute -top-6 w-0.5 h-6 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
+                />
+                <TreeBranch
+                  node={child}
+                  managerId={managerId}
+                  empMap={empMap}
+                  childrenMap={childrenMap}
+                  allTreeNodes={allTreeNodes}
+                  dropTargetId={dropTargetId}
+                  onDragStartNode={onDragStartNode}
+                  onDragEndNode={onDragEndNode}
+                  onSetDropTarget={onSetDropTarget}
+                  onDropOnParent={onDropOnParent}
+                  onChangeParent={onChangeParent}
+                  onMoveSibling={onMoveSibling}
+                  onRequestRemove={onRequestRemove}
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
+  const { refreshUser } = useAuth();
+  const { showToast } = useToast();
+  const managerFileRef = useRef(null);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [manager, setManager] = useState(null);
+  const [assigned, setAssigned] = useState([]);
+  const [nodes, setNodes] = useState([]); // { user_id, parent_user_id, order_index }
+  const [savedSnapshot, setSavedSnapshot] = useState('[]');
+  const [updatedAt, setUpdatedAt] = useState(null);
+
+  const [draggedId, setDraggedId] = useState(null);
+  const [dropTargetId, setDropTargetId] = useState(null);
+
+  // Remove-parent confirmation choice modal
+  const [pendingRemoveNode, setPendingRemoveNode] = useState(null);
+
+  // Manager avatar crop state
+  const [cropState, setCropState] = useState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' });
+  const [avatarSaving, setAvatarSaving] = useState(false);
+
+  const loadTree = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await apiRequest('/org-tree/my-tree');
+      setManager(res.manager || null);
+      setAssigned(res.assigned_employees || []);
+      const loadedNodes = (res.saved_nodes || []).map((n) => ({
+        user_id: Number(n.user_id),
+        parent_user_id: Number(n.parent_user_id),
+        order_index: Number(n.order_index || 0),
+      }));
+      setNodes(loadedNodes);
+      setSavedSnapshot(serializeNodes(loadedNodes));
+      setUpdatedAt(res.updated_at || null);
+    } catch (err) {
+      showToast(err.message || 'Unable to load Organization Reporting Tree.', 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    loadTree();
+  }, [loadTree, reloadTrigger]);
+
+  const hasUnsavedChanges = useMemo(
+    () => serializeNodes(nodes) !== savedSnapshot,
+    [nodes, savedSnapshot]
+  );
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return undefined;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    if (!pendingRemoveNode) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [pendingRemoveNode]);
+
+  const empMap = useMemo(() => {
+    const map = new Map();
+    for (const emp of assigned) map.set(Number(emp.id), emp);
+    return map;
+  }, [assigned]);
+
+  const treeIdSet = useMemo(() => new Set(nodes.map((n) => Number(n.user_id))), [nodes]);
+
+  const poolEmployees = useMemo(
+    () => assigned.filter((emp) => !treeIdSet.has(Number(emp.id))),
+    [assigned, treeIdSet]
+  );
+
+  const childrenMap = useMemo(() => {
+    const map = new Map();
+    for (const n of nodes) {
+      const pid = Number(n.parent_user_id);
+      if (!map.has(pid)) map.set(pid, []);
+      map.get(pid).push(n);
+    }
+    return map;
+  }, [nodes]);
+
+  const rootChildren = useMemo(() => {
+    if (!manager) return [];
+    return (childrenMap.get(Number(manager.id)) || []).sort((a, b) => a.order_index - b.order_index);
+  }, [childrenMap, manager]);
+
+  const addToTreeUnder = (empId, parentId) => {
+    const id = Number(empId);
+    const pid = Number(parentId);
+    if (!manager || !empMap.has(id) || id === Number(manager.id)) return;
+    setNodes((prev) => {
+      if (prev.some((n) => n.user_id === id)) return prev;
+      const nextOrder = prev.filter((n) => n.parent_user_id === pid).length;
+      return [...prev, { user_id: id, parent_user_id: pid, order_index: nextOrder }];
+    });
+  };
+
+  const handleChangeParent = (empId, newParentId) => {
+    const id = Number(empId);
+    const pid = Number(newParentId);
+    if (!manager || !empMap.has(id)) return;
+    if (id === pid) {
+      showToast('An employee cannot be their own parent.', 'error');
+      return;
+    }
+    const descendants = collectDescendants(nodes, id);
+    if (descendants.has(pid)) {
+      showToast('Cannot move a parent node inside its own branch.', 'error');
+      return;
+    }
+    setNodes((prev) => {
+      const sibCount = prev.filter((n) => n.parent_user_id === pid && n.user_id !== id).length;
+      const exists = prev.some((n) => n.user_id === id);
+      if (!exists) {
+        return [...prev, { user_id: id, parent_user_id: pid, order_index: sibCount }];
+      }
+      return prev.map((n) =>
+        n.user_id === id ? { ...n, parent_user_id: pid, order_index: sibCount } : n
+      );
+    });
+  };
+
+  const handleMoveSibling = (empId, delta) => {
+    const id = Number(empId);
+    setNodes((prev) => {
+      const node = prev.find((n) => n.user_id === id);
+      if (!node) return prev;
+      const siblings = prev
+        .filter((n) => n.parent_user_id === node.parent_user_id)
+        .sort((a, b) => a.order_index - b.order_index);
+      const idx = siblings.findIndex((s) => s.user_id === id);
+      const target = idx + delta;
+      if (target < 0 || target >= siblings.length) return prev;
+      const reordered = [...siblings];
+      const [moved] = reordered.splice(idx, 1);
+      reordered.splice(target, 0, moved);
+      const indexMap = new Map(reordered.map((s, i) => [s.user_id, i]));
+      return prev.map((n) =>
+        indexMap.has(n.user_id) ? { ...n, order_index: indexMap.get(n.user_id) } : n
+      );
+    });
+  };
+
+  const handleRequestRemove = (node) => {
+    const kids = childrenMap.get(Number(node.user_id)) || [];
+    if (kids.length === 0) {
+      setNodes((prev) => prev.filter((n) => n.user_id !== Number(node.user_id)));
+      return;
+    }
+    setPendingRemoveNode(node);
+  };
+
+  const confirmRemoveReparent = () => {
+    if (!pendingRemoveNode || !manager) return;
+    const remId = Number(pendingRemoveNode.user_id);
+    const rootId = Number(manager.id);
+    setNodes((prev) =>
+      prev
+        .filter((n) => n.user_id !== remId)
+        .map((n) => (n.parent_user_id === remId ? { ...n, parent_user_id: rootId } : n))
+    );
+    setPendingRemoveNode(null);
+  };
+
+  const confirmRemoveBranch = () => {
+    if (!pendingRemoveNode) return;
+    const remId = Number(pendingRemoveNode.user_id);
+    const desc = collectDescendants(nodes, remId);
+    desc.add(remId);
+    setNodes((prev) => prev.filter((n) => !desc.has(Number(n.user_id))));
+    setPendingRemoveNode(null);
+  };
+
+  const handleDragStartNode = (e, empId) => {
+    setDraggedId(Number(empId));
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(empId));
+  };
+
+  const handleDragEndNode = () => {
+    setDraggedId(null);
+    setDropTargetId(null);
+  };
+
+  const handleDropOnParent = (e, targetParentId) => {
+    const id = Number(e.dataTransfer.getData('text/plain') || draggedId);
+    setDropTargetId(null);
+    setDraggedId(null);
+    if (!empMap.has(id) || !manager) return;
+    handleChangeParent(id, targetParentId);
+  };
+
+  const handleSaveTree = async () => {
+    if (!manager) return;
+    setSaving(true);
+    try {
+      const res = await apiRequest('/org-tree/my-tree', {
+        method: 'PUT',
+        body: { nodes },
+      });
+      const persisted = (res.saved_nodes || []).map((n) => ({
+        user_id: Number(n.user_id),
+        parent_user_id: Number(n.parent_user_id),
+        order_index: Number(n.order_index || 0),
+      }));
+      setNodes(persisted);
+      setSavedSnapshot(serializeNodes(persisted));
+      setUpdatedAt(res.updated_at || new Date().toISOString());
+      showToast(res.message || 'Organization Reporting Tree saved successfully.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to save reporting tree.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleManagerFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
+      showToast('Allowed formats: JPG, JPEG, PNG, WEBP.', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Profile image must not exceed 5 MB.', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setCropState({
+        open: true,
+        src: String(reader.result || ''),
+        mime: file.type,
+        name: file.name,
+      });
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveManagerAvatar = async (croppedDataUrl) => {
+    setAvatarSaving(true);
+    try {
+      const res = await apiRequest('/avatars/me', {
+        method: 'POST',
+        body: { image_data_url: croppedDataUrl },
+      });
+      setManager((prev) => (prev ? { ...prev, profile_image_url: res.profile_image_url } : prev));
+      await refreshUser?.();
+      setCropState((s) => ({ ...s, open: false, src: '' }));
+      showToast('Manager profile photo updated successfully.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to save manager photo.', 'error');
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
+
+  return (
+    <section
+      aria-label="Organization Reporting Tree"
+      className="mt-6 rounded-[20px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#2A3B59] shadow-[0_8px_28px_-12px_rgba(30,64,175,0.12)] overflow-hidden"
+    >
+      {/* Header */}
+      <div className="px-5 sm:px-6 py-4 border-b border-slate-100 dark:border-[#24344F] flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-[12px] bg-[#EFF6FF] dark:bg-[#1E3A8A]/35 border border-[#DBEAFE] dark:border-[#3B82F6]/30 text-[#2563EB] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
+            <Network className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-tight">
+              Organization Reporting Tree
+            </h2>
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
+              Drag employees onto your manager card or onto any employee node to build an unlimited multi-level hierarchy.
+              {updatedAt && (
+                <span className="ml-1.5 text-[11px] opacity-80">
+                  · Last saved: {new Date(updatedAt).toLocaleString()}
+                </span>
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {hasUnsavedChanges && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
+              <AlertCircle className="w-3.5 h-3.5" />
+              Unsaved changes
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={loadTree}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[10px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#1A2942] hover:bg-slate-50 dark:hover:bg-[#223452] text-xs font-semibold text-[#334155] dark:text-[#E2E8F0] cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveTree}
+            disabled={saving || loading || !manager}
+            className="inline-flex items-center gap-2 h-9 px-4 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold shadow-sm transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+          >
+            <Save className="w-3.5 h-3.5" />
+            {saving ? 'Saving...' : 'Save Tree'}
+          </button>
+        </div>
+      </div>
+
+      {loading ? (
+        <div className="px-6 py-10 text-center text-sm text-[#64748B] dark:text-[#94A3B8]">
+          Loading reporting tree...
+        </div>
+      ) : (
+        <div className="p-5 sm:p-6 space-y-6">
+          {/* Assigned Employees Horizontal Pool */}
+          <div>
+            <div className="flex items-center justify-between mb-2.5">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
+                Assigned Employees ({poolEmployees.length} available)
+              </span>
+              <span className="text-[11px] text-[#94A3B8]">
+                Drag onto Manager or any employee node, or click +
+              </span>
+            </div>
+
+            {assigned.length === 0 ? (
+              <div className="rounded-[14px] border border-dashed border-[#CBD5E1] dark:border-[#304363] bg-slate-50/60 dark:bg-[#111B30]/60 px-5 py-6 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                No employees are currently assigned to you as their reporting manager.
+              </div>
+            ) : poolEmployees.length === 0 ? (
+              <div className="rounded-[14px] border border-dashed border-[#CBD5E1] dark:border-[#304363] bg-slate-50/60 dark:bg-[#111B30]/60 px-5 py-4 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                All assigned employees are placed in the reporting tree.
+              </div>
+            ) : (
+              <div className="flex gap-3.5 overflow-x-auto pb-2">
+                {poolEmployees.map((emp) => (
+                  <div
+                    key={emp.id}
+                    draggable
+                    onDragStart={(e) => handleDragStartNode(e, emp.id)}
+                    onDragEnd={handleDragEndNode}
+                    className="group relative w-[164px] shrink-0 rounded-[16px] border border-[#E2E8F0] dark:border-[#2A3B59] bg-white dark:bg-[#111B30] hover:border-[#60A5FA] hover:shadow-md p-4 cursor-grab active:cursor-grabbing transition-all"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => manager && addToTreeUnder(emp.id, manager.id)}
+                      aria-label={`Add ${emp.employee_name} to tree`}
+                      title="Add under Manager"
+                      className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#2563EB] dark:text-[#93C5FD] hover:bg-[#2563EB] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                    </button>
+                    <ProfileCardContent person={emp} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Unlimited Multi-Level Hierarchical Tree Canvas (auto-expands vertically) */}
+          <div className="rounded-[18px] border-2 border-dashed border-[#CBD5E1] dark:border-[#304363] bg-slate-50/50 dark:bg-[#0F172A]/45 p-6 sm:p-8 overflow-x-auto">
+            <div className="min-w-max mx-auto flex flex-col items-center">
+              {/* Fixed Root Manager Card with Clickable Profile Image Upload & Crop */}
+              {manager && (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropTargetId(Number(manager.id));
+                  }}
+                  onDragLeave={() => {
+                    if (dropTargetId === Number(manager.id)) setDropTargetId(null);
+                  }}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    handleDropOnParent(e, Number(manager.id));
+                  }}
+                  className={`relative w-[210px] rounded-[18px] border-2 bg-white dark:bg-[#162238] p-4 transition-all ${
+                    dropTargetId === Number(manager.id)
+                      ? 'border-[#1D4ED8] bg-[#EFF6FF]/80 ring-4 ring-[#2563EB]/25 scale-[1.02]'
+                      : 'border-[#2563EB] shadow-[0_12px_30px_-10px_rgba(37,99,235,0.28)]'
+                  }`}
+                >
+                  <div className="flex flex-col items-center text-center">
+                    <button
+                      type="button"
+                      onClick={() => managerFileRef.current?.click()}
+                      title="Click to upload and crop manager profile photo"
+                      className="group relative rounded-full focus:outline-none focus:ring-2 focus:ring-[#2563EB] cursor-pointer"
+                    >
+                      <UserAvatar
+                        src={manager.profile_image_url}
+                        name={manager.employee_name}
+                        className="w-16 h-16 ring-2 ring-[#DBEAFE] dark:ring-[#304363] shadow-sm"
+                        textClassName="text-base"
+                      />
+                      <span className="absolute inset-0 rounded-full bg-slate-950/45 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity">
+                        <Camera className="w-4 h-4" />
+                      </span>
+                    </button>
+                    <input
+                      ref={managerFileRef}
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/webp"
+                      className="hidden"
+                      onChange={handleManagerFileSelect}
+                    />
+                    <div className="mt-2.5 text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-snug line-clamp-2 max-w-full">
+                      {manager.employee_name}
+                    </div>
+                    <div className="mt-0.5 text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] leading-snug line-clamp-2 max-w-full">
+                      {manager.designation}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {rootChildren.length > 0 && (
+                <div className="w-0.5 h-8 bg-[#93C5FD] dark:bg-[#3B82F6]/70" />
+              )}
+
+              {rootChildren.length === 0 ? (
+                <div className="mt-5 rounded-[12px] border border-dashed border-[#CBD5E1] dark:border-[#304363] bg-white/70 dark:bg-[#162238]/60 px-6 py-4 text-xs text-[#64748B] dark:text-[#94A3B8]">
+                  Drag assigned employee cards onto the Manager card (or click +) to build your reporting tree.
+                </div>
+              ) : (
+                <div className="relative flex items-start justify-center gap-6 pt-6">
+                  {rootChildren.length > 1 && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute top-0 left-[93px] right-[93px] h-0.5 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
+                    />
+                  )}
+                  {rootChildren.map((child) => (
+                    <div key={child.user_id} className="relative flex flex-col items-center">
+                      <div
+                        aria-hidden="true"
+                        className="absolute -top-6 w-0.5 h-6 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
+                      />
+                      <TreeBranch
+                        node={child}
+                        managerId={Number(manager.id)}
+                        empMap={empMap}
+                        childrenMap={childrenMap}
+                        allTreeNodes={nodes}
+                        dropTargetId={dropTargetId}
+                        onDragStartNode={handleDragStartNode}
+                        onDragEndNode={handleDragEndNode}
+                        onSetDropTarget={setDropTargetId}
+                        onDropOnParent={handleDropOnParent}
+                        onChangeParent={handleChangeParent}
+                        onMoveSibling={handleMoveSibling}
+                        onRequestRemove={handleRequestRemove}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Remove Parent Node Options Modal */}
+      {pendingRemoveNode &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[10050] flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4 overflow-hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="remove-parent-node-title"
+          >
+            <div className="w-full max-w-md rounded-[20px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#2A3B59] shadow-[0_28px_70px_-14px_rgba(15,23,42,0.55)] p-6 space-y-4">
+              <h3
+                id="remove-parent-node-title"
+                className="text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]"
+              >
+                Remove Parent Node
+              </h3>
+              <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+                This employee has nested team members below them in the visual tree. How would you like to proceed? (No user accounts will be deleted.)
+              </p>
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={confirmRemoveReparent}
+                  className="w-full h-10 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer"
+                >
+                  Move children directly under Manager
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmRemoveBranch}
+                  className="w-full h-10 rounded-[10px] bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Remove entire branch from visual tree
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPendingRemoveNode(null)}
+                  className="w-full h-9 rounded-[10px] border border-[#CBD5E1] dark:border-[#304363] text-xs font-semibold text-[#334155] dark:text-[#E2E8F0] hover:bg-slate-50 dark:hover:bg-[#1E2E4A] cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Manager Profile Photo Crop Modal */}
+      <ImageCropModal
+        open={cropState.open}
+        imageSrc={cropState.src}
+        fileName={cropState.name}
+        mimeType={cropState.mime}
+        saving={avatarSaving}
+        onCancel={() => setCropState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' })}
+        onSave={handleSaveManagerAvatar}
+      />
+    </section>
+  );
+}
