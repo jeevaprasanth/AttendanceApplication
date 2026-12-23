@@ -392,7 +392,13 @@ function createMainWindow() {
   const revealWindow = () => {
     if (!shown && mainWindow && !mainWindow.isDestroyed()) {
       shown = true;
+      // Maximize before showing to avoid resize flicker; keeps title bar & taskbar visible
+      if (!mainWindow.isMaximized()) {
+        mainWindow.maximize();
+      }
       mainWindow.show();
+      mainWindow.focus();
+      console.log('[Lifecycle] Main window maximized and shown.');
     }
   };
 
@@ -458,27 +464,22 @@ function createMainWindow() {
     }
   });
 
-  mainWindow.on('close', (event) => {
-    const prefs = readDesktopPrefs();
-    if (!isQuitting && prefs.backgroundTrayEnabled && appTray && !appTray.isDestroyed()) {
-      event.preventDefault();
-      mainWindow.hide();
-      if (!prefs.shownTrayNotice) {
-        writeDesktopPrefs({ shownTrayNotice: true });
-        if (Notification.isSupported()) {
-          const notice = new Notification({
-            title: 'AttendFlow',
-            body: 'AttendFlow will continue running in the background to receive messages.',
-            silent: true,
-            ...(iconPath ? { icon: iconPath } : {}),
-          });
-          notice.show();
-        }
-      }
+  mainWindow.on('close', () => {
+    console.log('[Lifecycle] Main window close requested — exiting application.');
+    isQuitting = true;
+    if (soundWindow && !soundWindow.isDestroyed()) {
+      soundWindow.destroy();
+      soundWindow = null;
+      soundWindowReadyPromise = null;
+    }
+    if (appTray && !appTray.isDestroyed()) {
+      appTray.destroy();
+      appTray = null;
     }
   });
 
   mainWindow.on('closed', () => {
+    console.log('[Lifecycle] Main window closed.');
     mainWindow = null;
     if (soundWindow && !soundWindow.isDestroyed()) {
       soundWindow.destroy();
@@ -602,10 +603,15 @@ async function playBundledNotificationSound({ messageId = null, volume = 0.45 } 
 }
 
 app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) mainWindow.restore();
-    mainWindow.focus();
+  console.log('[Lifecycle] Second instance detected — focusing existing window.');
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow();
+    return;
   }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  if (!mainWindow.isVisible()) mainWindow.show();
+  if (!mainWindow.isMaximized()) mainWindow.maximize();
+  mainWindow.focus();
 });
 
 ipcMain.on('app:getRuntimeConfigSync', (event) => {
@@ -979,16 +985,14 @@ app.whenReady().then(() => {
     );
   }
 
+  console.log(`[Lifecycle] AttendFlow v${app.getVersion()} starting (packaged=${app.isPackaged}).`);
   createMainWindow();
-  ensureSystemTray();
   initAutoUpdater();
   if (app.isPackaged && autoUpdater) {
     setTimeout(() => {
       autoUpdater.checkForUpdates().catch(() => {});
     }, 8000);
   }
-  // Pre-warm silent unthrottled sound player host so background chimes play instantaneously
-  ensureSoundWindow().catch(() => {});
 
   const emitPowerEvent = (type) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1002,14 +1006,12 @@ app.whenReady().then(() => {
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
       createMainWindow();
-  ensureSystemTray();
-  // Pre-warm silent unthrottled sound player host so background chimes play instantaneously
-  ensureSoundWindow().catch(() => {});
     }
   });
 });
 
 app.on('before-quit', () => {
+  console.log('[Lifecycle] before-quit fired.');
   isQuitting = true;
   if (appTray && !appTray.isDestroyed()) {
     appTray.destroy();
@@ -1022,11 +1024,12 @@ app.on('before-quit', () => {
   }
 });
 
+app.on('will-quit', () => {
+  console.log('[Lifecycle] will-quit fired.');
+});
+
 app.on('window-all-closed', () => {
-  const prefs = readDesktopPrefs();
-  if (!isQuitting && prefs.backgroundTrayEnabled && appTray && !appTray.isDestroyed()) {
-    return;
-  }
+  console.log('[Lifecycle] window-all-closed fired.');
   if (process.platform !== 'darwin') {
     app.quit();
   }
