@@ -531,41 +531,82 @@
   }
 }
 
-/* Comprehensive Dark Theme Contrast & Surface Overrides (preserving .login-preserve-light) */
-html.dark :where(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80):not(.login-preserve-light, .login-preserve-light *) {
+/* Comprehensive Dark Theme Contrast & Surface Overrides (preserving .login-preserve-light & .report-preserve-light) */
+html.dark :where(.bg-white, .bg-white\/95, .bg-white\/90, .bg-white\/80):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   background-color: rgba(15, 26, 48, 0.86) !important;
 }
 
-html.dark :where(.bg-\[\#F8FAFC\], .bg-\[\#F7F9FC\], .bg-\[\#E6ECF5\], .bg-\[\#F5F8FF\], .bg-\[\#F5F8FF\]\/65, .bg-\[\#F5F8FF\]\/70, .bg-\[\#F5F8FF\]\/90, .bg-\[\#E8F0FF\]):not(.login-preserve-light, .login-preserve-light *) {
+html.dark :where(.bg-\[\#F8FAFC\], .bg-\[\#F7F9FC\], .bg-\[\#E6ECF5\], .bg-\[\#F5F8FF\], .bg-\[\#F5F8FF\]\/65, .bg-\[\#F5F8FF\]\/70, .bg-\[\#F5F8FF\]\/90, .bg-\[\#E8F0FF\]):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   background-color: #152340 !important;
 }
 
-html.dark :where(.bg-slate-50, .bg-slate-50\/40, .bg-slate-50\/50, .bg-slate-50\/70, .bg-\[\#F8FAFC\]\/60):not(.login-preserve-light, .login-preserve-light *) {
+html.dark :where(.bg-slate-50, .bg-slate-50\/40, .bg-slate-50\/50, .bg-slate-50\/70, .bg-\[\#F8FAFC\]\/60):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   background-color: #14223d !important;
 }
 
-html.dark :where(.bg-slate-100, .bg-slate-100\/80, .bg-slate-100\/90, .bg-slate-200, .bg-slate-200\/70, .bg-slate-200\/80):not(.login-preserve-light, .login-preserve-light *) {
+html.dark :where(.bg-slate-100, .bg-slate-100\/80, .bg-slate-100\/90, .bg-slate-200, .bg-slate-200\/70, .bg-slate-200\/80):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   background-color: #1a2c4e !important;
 }
 
-html.dark :where(.text-\[\#0F172A\], .text-\[\#111827\], .text-slate-900, .text-slate-800, .text-slate-700):not(.login-preserve-light, .login-preserve-light *) {
+html.dark :where(.text-\[\#0F172A\], .text-\[\#111827\], .text-slate-900, .text-slate-800, .text-slate-700):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   color: #f8fafc !important;
 }
 
-html.dark :where(.text-\[\#64748B\], .text-\[\#475569\], .text-\[\#334155\], .text-slate-600, .text-slate-500, .text-slate-400):not(.login-preserve-light, .login-preserve-light *) {
+html.dark :where(.text-\[\#64748B\], .text-\[\#475569\], .text-\[\#334155\], .text-slate-600, .text-slate-500, .text-slate-400):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   color: #a8b6cc !important;
 }
 
-html.dark :where(.border-\[\#E2E8F0\], .border-\[\#DBE6FC\], .border-slate-200, .border-slate-200\/80, .border-slate-200\/90, .border-slate-300, .border-slate-100):not(.login-preserve-light, .login-preserve-light *) {
+html.dark :where(.border-\[\#E2E8F0\], .border-\[\#DBE6FC\], .border-slate-200, .border-slate-200\/80, .border-slate-200\/90, .border-slate-300, .border-slate-100):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   border-color: rgba(62, 88, 134, 0.45) !important;
 }
 
-html.dark :where(.divide-\[\#E2E8F0\] > :not(:last-child), .divide-slate-100 > :not(:last-child)):not(.login-preserve-light, .login-preserve-light *) {
+html.dark :where(.divide-\[\#E2E8F0\] > :not(:last-child), .divide-slate-100 > :not(:last-child)):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   border-color: rgba(62, 88, 134, 0.42) !important;
 }
 
-html.dark :where(.hover\:bg-slate-50:hover, .hover\:bg-\[\#F8FAFC\]:hover, .hover\:bg-\[\#F5F8FF\]:hover, .hover\:bg-slate-100:hover, .hover\:bg-slate-100\/80:hover, .hover\:bg-slate-200:hover, .hover\:bg-slate-200\/60:hover, .hover\:bg-white:hover):not(.login-preserve-light, .login-preserve-light *) {
+html.dark :where(.hover\:bg-slate-50:hover, .hover\:bg-\[\#F8FAFC\]:hover, .hover\:bg-\[\#F5F8FF\]:hover, .hover\:bg-slate-100:hover, .hover\:bg-slate-100\/80:hover, .hover\:bg-slate-200:hover, .hover\:bg-slate-200\/60:hover, .hover\:bg-white:hover):not(.login-preserve-light, .login-preserve-light *, .report-preserve-light, .report-preserve-light *) {
   background-color: rgba(91, 124, 250, 0.12) !important;
+}
+
+/* Isolated Light Theme for Generated Attendance Reports (unaffected by Dark Mode) */
+.report-preserve-light {
+  color-scheme: light;
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+
+.report-preserve-light table,
+.report-preserve-light th,
+.report-preserve-light td {
+  color: #000000 !important;
+  border-color: #000000 !important;
+}
+
+.report-preserve-light tr.bg-white,
+.report-preserve-light .bg-white {
+  background-color: #ffffff !important;
+}
+
+.report-preserve-light tr.bg-\[\#BFBFBF\],
+.report-preserve-light .bg-\[\#BFBFBF\] {
+  background-color: #bfbfbf !important;
+}
+
+.report-preserve-light tr.bg-\[\#CCFFFF\],
+.report-preserve-light .bg-\[\#CCFFFF\] {
+  background-color: #ccffff !important;
+}
+
+.report-preserve-light .bg-\[\#F8CBAD\] {
+  background-color: #f8cbad !important;
+}
+
+.report-preserve-light .bg-\[\#D9D9D9\] {
+  background-color: #d9d9d9 !important;
+}
+
+.report-preserve-light .text-amber-700 {
+  color: #b45309 !important;
 }
 
 html.dark .hover\:bg-blue-50:hover,

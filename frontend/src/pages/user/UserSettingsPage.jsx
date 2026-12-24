@@ -301,6 +301,7 @@ export default function UserSettingsPage({ onNavigate, modalCategory = null, onC
           {activeTab === 'security' && (
             <div className="space-y-5">
               <SettingsCard
+                keepHeader
                 icon={Shield}
                 title="Change Password"
                 description="Update your account password to keep your AttendFlow account secure."
@@ -356,6 +357,7 @@ export default function UserSettingsPage({ onNavigate, modalCategory = null, onC
               </SettingsCard>
 
               <SettingsCard
+                keepHeader
                 icon={Laptop}
                 title="Active Sessions"
                 description="Review devices currently signed in to your account and revoke unused sessions."
@@ -719,52 +721,7 @@ export default function UserSettingsPage({ onNavigate, modalCategory = null, onC
           )}
 
           {(activeTab === 'about' || activeTab === 'app_updates') && (
-            <div className="space-y-5">
-              <SettingsCard
-                icon={Info}
-                title={t('settings.about', 'About Application')}
-                description="Version details and runtime build information for AttendFlow."
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                  {[
-                    { label: 'Application Name', value: appMeta?.name || 'AttendFlow Enterprise' },
-                    {
-                      label: 'Application Version',
-                      value: `v${
-                        (typeof window !== 'undefined' && window.electronAPI?.appVersion) ||
-                        appMeta?.version ||
-                        '1.0.0'
-                      }`,
-                    },
-                    { label: 'Build Date', value: appMeta?.build_date || '—' },
-                    { label: 'Runtime Environment', value: appMeta?.environment || 'production' },
-                    { label: 'Backend Node.js', value: appMeta?.node_version || '—' },
-                    { label: 'Database', value: appMeta?.database || 'MySQL' },
-                    { label: 'Connection Status', value: connectionStatus || 'CONNECTED' },
-                    {
-                      label: 'Platform',
-                      value:
-                        typeof window !== 'undefined' && window.electronAPI
-                          ? 'Electron Desktop'
-                          : 'Web Browser',
-                    },
-                  ].map((row) => (
-                    <div
-                      key={row.label}
-                      className="rounded-[12px] border border-[#E2E8F0] dark:border-[#2A3B59] bg-slate-50/70 dark:bg-[#111B30] px-4 py-3"
-                    >
-                      <div className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
-                        {row.label}
-                      </div>
-                      <div className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] mt-0.5 truncate">
-                        {row.value}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </SettingsCard>
-              <AppUpdatePanel appMeta={appMeta} />
-            </div>
+            <AppUpdatePanel appMeta={appMeta} />
           )}
         </div>
   );

@@ -348,36 +348,48 @@ export async function exportContractorSheetPdf(sheet) {
 
   // Summary + 3-block Bottom Section
   let curY = (doc.lastAutoTable?.finalY || 420) + 10;
-  const neededBottomH = 160;
+  const neededBottomH = 180;
   if (curY + neededBottomH + 18 > pageHeight) {
     doc.addPage();
     curY = 22;
   }
 
-  // Left & Right Summary Boxes
+  // Left & Right Summary Boxes (Paid Leave & LOP always visible; UL/OL only when configured > 0)
+  const leftSummaryRows = [
+    ['P', 'Present Days', summary.presentDays ?? 0],
+    ['W/OFF', 'Weekly OFF', summary.weeklyOffDays ?? 0],
+    ['H', 'Holiday', summary.holidayDays ?? 0],
+  ];
+  const rightSummaryRows =
+    Array.isArray(summary.leaveSummaryRows) && summary.leaveSummaryRows.length > 0
+      ? summary.leaveSummaryRows.map((r) => [r.code, r.label, r.value ?? 0])
+      : [
+          ['L', 'Paid Leave', summary.paidLeaveDays ?? 0],
+          ...(summary.showMenstrualLeave
+            ? [['UL', 'Menstrual Leave', summary.menstrualLeaveDays ?? 0]]
+            : []),
+          ...(summary.showOptionalLeave
+            ? [['OL', 'Optional Leave', summary.optionalLeaveDays ?? 0]]
+            : []),
+          ['A', 'LOP', summary.lopDays ?? 0],
+        ];
+
   const summaryW = Math.min(240, contentW * 0.42);
-  drawReferenceSummaryTable(doc, {
+  const leftSummaryH = drawReferenceSummaryTable(doc, {
     x: marginX + 18,
     y: curY,
     width: summaryW,
-    rows: [
-      ['P', 'Present Days', summary.presentDays ?? 0],
-      ['W/OFF', 'Weekly OFF', summary.weeklyOffDays ?? 0],
-      ['H', 'Holiday', summary.holidayDays ?? 0],
-    ],
+    rows: leftSummaryRows,
   });
 
-  drawReferenceSummaryTable(doc, {
+  const rightSummaryH = drawReferenceSummaryTable(doc, {
     x: pageWidth - marginX - summaryW - 18,
     y: curY,
     width: summaryW,
-    rows: [
-      ['L', 'Paid Leave', summary.paidLeaveDays ?? 0],
-      ['A', 'LOP', summary.lopDays ?? 0],
-    ],
+    rows: rightSummaryRows,
   });
 
-  curY += 56;
+  curY += Math.max(leftSummaryH, rightSummaryH) + 10;
 
   // Bottom 3 Aligned Blocks: Prepared By | Leave Status | Authorised By
   const blockW = contentW / 3;

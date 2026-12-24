@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Send, Clock, CheckCircle2, XCircle, AlertCircle } from 'lucide-react';
+import { Send, Clock, CheckCircle2, CalendarCheck2 } from 'lucide-react';
 import { apiRequest } from '../../utils/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { formatDurationFromTimes, formatHoursMinutes } from '../../utils/formatDuration.js';
+import StatusBadge from '../common/StatusBadge.jsx';
+import PaginationBar from '../common/PaginationBar.jsx';
+import EmptyState from '../common/EmptyState.jsx';
+
+const PAGE_SIZE = 10;
 
 function getTodayLocal() {
   const now = new Date();
@@ -27,6 +32,7 @@ export default function MyRegularizationPanel({ onSubmitted }) {
 
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(true);
+  const [page, setPage] = useState(1);
 
   const loadHistory = useCallback(async () => {
     setHistoryLoading(true);
@@ -66,10 +72,18 @@ export default function MyRegularizationPanel({ onSubmitted }) {
     lookupDate(maxDate);
   }, [loadHistory, lookupDate, maxDate]);
 
+  useEffect(() => {
+    const maxPages = Math.max(1, Math.ceil(history.length / PAGE_SIZE));
+    if (page > maxPages) setPage(maxPages);
+  }, [history.length, page]);
+
   const effectiveIn = origIn || punchIn;
   const effectiveOut = origOut || punchOut;
   const computedDuration = formatDurationFromTimes(effectiveIn, effectiveOut);
   const bothPresent = Boolean(origIn && origOut);
+
+  const totalPages = Math.max(1, Math.ceil(history.length / PAGE_SIZE));
+  const pagedHistory = history.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -108,6 +122,7 @@ export default function MyRegularizationPanel({ onSubmitted }) {
       });
       showToast(res.message || 'Regularization request submitted.', 'success');
       setRemarks('');
+      setPage(1);
       await loadHistory();
       onSubmitted?.();
     } catch (err) {
@@ -118,27 +133,25 @@ export default function MyRegularizationPanel({ onSubmitted }) {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Request Form */}
-      <div className="saas-card p-5 sm:p-6">
-        <div className="flex items-center gap-2.5 mb-4">
-          <div className="w-9 h-9 rounded-[11px] bg-[#EFF6FF] dark:bg-[#1E3A8A]/35 text-[#2563EB] dark:text-[#60A5FA] flex items-center justify-center">
+    <div className="space-y-6">
+      {/* Section 1: Regularization Request Form Card */}
+      <div className="app-card overflow-hidden min-w-0">
+        <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-[#E2E8F0] flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-[10px] bg-blue-50 border border-blue-200/70 text-[#2563EB] flex items-center justify-center shrink-0">
             <Clock className="w-4 h-4" />
           </div>
-          <div>
-            <h2 className="text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-[#0F172A]">
               Missed Punch Regularization Request
             </h2>
-            <p className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-              Select a past attendance date to request correction for any missing Punch In or Punch Out timestamp.
-            </p>
+           
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#E2E8F0] mb-1.5">
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                 Regularization Type
               </label>
               <select
@@ -151,7 +164,7 @@ export default function MyRegularizationPanel({ onSubmitted }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#E2E8F0] mb-1.5">
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                 Attendance Date *
               </label>
               <input
@@ -168,7 +181,7 @@ export default function MyRegularizationPanel({ onSubmitted }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#E2E8F0] mb-1.5">
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                 Punch In Time {origIn ? '(Recorded)' : '*'}
               </label>
               <input
@@ -182,7 +195,7 @@ export default function MyRegularizationPanel({ onSubmitted }) {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#E2E8F0] mb-1.5">
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
                 Punch Out Time {origOut ? '(Recorded)' : '*'}
               </label>
               <input
@@ -196,7 +209,7 @@ export default function MyRegularizationPanel({ onSubmitted }) {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-[#DBEAFE] dark:border-[#304363] bg-[#EFF6FF]/70 dark:bg-[#111B30] px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 rounded-[12px] border border-blue-200/80 bg-blue-50/70 dark:border-[#304363] dark:bg-[#111B30] px-4 py-3 text-xs">
             <span className="font-semibold text-[#1E3A8A] dark:text-[#93C5FD]">
               Total Working Hours:
             </span>
@@ -212,7 +225,7 @@ export default function MyRegularizationPanel({ onSubmitted }) {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#E2E8F0] mb-1.5">
+            <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
               Remarks *
             </label>
             <textarea
@@ -225,7 +238,7 @@ export default function MyRegularizationPanel({ onSubmitted }) {
             />
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex justify-end pt-1">
             <button
               type="submit"
               disabled={submitting || lookupBusy || bothPresent}
@@ -238,64 +251,79 @@ export default function MyRegularizationPanel({ onSubmitted }) {
         </form>
       </div>
 
-      {/* Request History */}
-      <div className="saas-card overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-100 dark:border-[#24344F]">
-          <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-            My Regularization History
-          </h3>
-        </div>
-        {historyLoading ? (
-          <div className="p-6 text-center text-xs text-[#64748B]">Loading requests...</div>
-        ) : history.length === 0 ? (
-          <div className="p-6 text-center text-xs text-[#64748B]">
-            No regularization requests submitted yet.
+      {/* Section 2: Regularization History Card (matching Monthly Summary) */}
+      <div className="app-card overflow-hidden min-w-0">
+        <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-[10px] bg-blue-50 border border-blue-200/70 text-[#2563EB] flex items-center justify-center shrink-0">
+              <CalendarCheck2 className="w-4 h-4" />
+            </div>
+            <span className="text-sm font-semibold text-[#0F172A]">
+              My Regularization History
+            </span>
+            <span className="text-xs font-semibold text-[#64748B] bg-slate-100 px-2.5 py-0.5 rounded-full">
+              {history.length}
+            </span>
           </div>
+        </div>
+
+        {historyLoading ? (
+          <div className="p-8 text-center text-xs text-[#64748B]">Loading requests...</div>
+        ) : pagedHistory.length === 0 ? (
+          <EmptyState
+            plain
+            compact
+            message="No Records Found"
+            subtext="No regularization requests submitted yet."
+          />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full saas-table">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="My regularization history"
+            className="table-scroll-region"
+          >
+            <table className="saas-table min-w-[820px]">
               <thead>
                 <tr>
                   <th>Date</th>
                   <th>Type</th>
-                  <th>Req. Punch In</th>
-                  <th>Req. Punch Out</th>
+                  <th>Requested Punch In</th>
+                  <th>Requested Punch Out</th>
                   <th className="text-center">Total Hours</th>
                   <th>Remarks</th>
-                  <th>Status</th>
+                  <th className="text-center">Status</th>
                   <th>Manager Remarks</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-[#24344F]">
-                {history.map((r) => (
+              <tbody>
+                {pagedHistory.map((r) => (
                   <tr key={r.id}>
-                    <td className="font-semibold tabular-nums whitespace-nowrap">{r.attendance_date}</td>
-                    <td className="text-xs whitespace-nowrap">{r.regularization_type}</td>
-                    <td className="tabular-nums text-xs">{r.requested_punch_in?.slice(0, 5) || '—'}</td>
-                    <td className="tabular-nums text-xs">{r.requested_punch_out?.slice(0, 5) || '—'}</td>
-                    <td className="text-center tabular-nums font-semibold text-xs">
+                    <td className="font-semibold text-[#0F172A] tabular-nums whitespace-nowrap">
+                      {r.attendance_date}
+                    </td>
+                    <td className="text-xs text-[#0F172A] whitespace-nowrap">
+                      {r.regularization_type}
+                    </td>
+                    <td className="tabular-nums text-xs text-[#64748B]">
+                      {r.requested_punch_in?.slice(0, 5) || '—'}
+                    </td>
+                    <td className="tabular-nums text-xs text-[#64748B]">
+                      {r.requested_punch_out?.slice(0, 5) || '—'}
+                    </td>
+                    <td className="text-center tabular-nums font-semibold text-xs text-[#0F172A]">
                       {formatHoursMinutes(r.total_working_hours)}
                     </td>
-                    <td className="text-xs max-w-[200px] truncate" title={r.remarks}>
+                    <td className="text-xs text-[#64748B] max-w-[200px] truncate" title={r.remarks}>
                       {r.remarks}
                     </td>
-                    <td>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
-                          r.status === 'Approved'
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
-                            : r.status === 'Rejected'
-                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300'
-                              : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
-                        }`}
-                      >
-                        {r.status === 'Approved' && <CheckCircle2 className="w-3 h-3" />}
-                        {r.status === 'Rejected' && <XCircle className="w-3 h-3" />}
-                        {r.status === 'Pending' && <AlertCircle className="w-3 h-3" />}
-                        {r.status}
-                      </span>
+                    <td className="text-center">
+                      <StatusBadge status={r.status} />
                     </td>
-                    <td className="text-xs text-[#64748B] max-w-[180px] truncate" title={r.manager_remarks}>
+                    <td
+                      className="text-xs text-[#64748B] max-w-[180px] truncate"
+                      title={r.manager_remarks}
+                    >
                       {r.manager_remarks || '—'}
                     </td>
                   </tr>
@@ -304,6 +332,14 @@ export default function MyRegularizationPanel({ onSubmitted }) {
             </table>
           </div>
         )}
+
+        <PaginationBar
+          page={page}
+          totalPages={totalPages}
+          totalItems={history.length}
+          pageSize={PAGE_SIZE}
+          onPageChange={setPage}
+        />
       </div>
     </div>
   );

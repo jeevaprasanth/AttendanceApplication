@@ -34,12 +34,18 @@ const EMPTY_FORM = {
   password: '',
   designation: '',
   department_name: '',
+  assigned_project_id: '',
   contractor_name: '',
   reporting_manager: '',
   reporting_manager_designation: '',
+  joining_date: '',
+  employment_type: '',
+  work_location: '',
   user_status: 'Active',
   role_id: 2,
   monthly_leave_entitlement: 2,
+  menstrual_leave_balance: 0,
+  optional_leave_balance: 0,
   carry_forward_leave: false,
 };
 
@@ -133,12 +139,18 @@ export default function UserManagementPage({ navContext }) {
       password: '',
       designation: u.designation,
       department_name: u.department_name || '',
+      assigned_project_id: u.assigned_project_id ? String(u.assigned_project_id) : '',
       contractor_name: userContractor,
       reporting_manager: u.reporting_manager || '',
       reporting_manager_designation: u.reporting_manager_designation || '',
+      joining_date: u.joining_date ? String(u.joining_date).slice(0, 10) : '',
+      employment_type: u.employment_type || '',
+      work_location: u.work_location || '',
       user_status: u.user_status,
       role_id: u.role_id,
       monthly_leave_entitlement: u.monthly_leave_entitlement ?? 2,
+      menstrual_leave_balance: u.menstrual_leave_balance ?? 0,
+      optional_leave_balance: u.optional_leave_balance ?? 0,
       carry_forward_leave: Boolean(u.carry_forward_leave),
     });
     setPendingAvatarDataUrl('');
@@ -158,6 +170,16 @@ export default function UserManagementPage({ navContext }) {
     const payload = {
       ...form,
       department_name: cleanDepartment,
+      assigned_project_id: form.assigned_project_id ? Number(form.assigned_project_id) : null,
+      assigned_project_ids: form.assigned_project_id ? [Number(form.assigned_project_id)] : [],
+      menstrual_leave_balance:
+        form.menstrual_leave_balance === '' || form.menstrual_leave_balance === null
+          ? 0
+          : Math.max(0, Number(form.menstrual_leave_balance)),
+      optional_leave_balance:
+        form.optional_leave_balance === '' || form.optional_leave_balance === null
+          ? 0
+          : Math.max(0, Number(form.optional_leave_balance)),
     };
     try {
       if (editingId) {
@@ -586,7 +608,7 @@ export default function UserManagementPage({ navContext }) {
               1. Personal Information
             </h3>
             <div>
-              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Profile Photo (JPG, PNG, WEBP · Max 5 MB)</label>
+              <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Profile Photo (Max 5 MB)</label>
               <div className="flex items-center gap-3">
                 <UserAvatar
                   src={removePendingAvatar ? '' : pendingAvatarDataUrl || currentEditingAvatarUrl}
@@ -661,7 +683,7 @@ export default function UserManagementPage({ navContext }) {
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Designation *</label>
                 <input required value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} className="saas-input" />
               </div>
-              <div className="sm:col-span-2">
+              <div>
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Department *</label>
                 <input
                   required
@@ -672,12 +694,68 @@ export default function UserManagementPage({ navContext }) {
                 />
               </div>
               <div>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Assigned Project</label>
+                <select
+                  value={form.assigned_project_id}
+                  onChange={(e) => setForm({ ...form, assigned_project_id: e.target.value })}
+                  className="saas-input"
+                >
+                  <option value="">Not Assigned</option>
+                  {projects
+                    .filter((p) => p.project_status !== 'Deleted')
+                    .map((p) => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.project_name} {p.project_code ? `(${p.project_code})` : ''}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div>
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Reporting Manager</label>
                 <input value={form.reporting_manager} onChange={(e) => setForm({ ...form, reporting_manager: e.target.value })} placeholder="e.g. MUTHUAZHAGURAJ A" className="saas-input" />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Manager Designation</label>
                 <input value={form.reporting_manager_designation} onChange={(e) => setForm({ ...form, reporting_manager_designation: e.target.value })} placeholder="e.g. MANAGER-MECHANICAL" className="saas-input" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                  Date of Joining <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <input
+                  type="date"
+                  value={form.joining_date}
+                  onChange={(e) => setForm({ ...form, joining_date: e.target.value })}
+                  className="saas-input"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                  Employment Type <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <select
+                  value={form.employment_type}
+                  onChange={(e) => setForm({ ...form, employment_type: e.target.value })}
+                  className="saas-input"
+                >
+                  <option value="">Not Specified</option>
+                  <option value="Full-Time">Full-Time</option>
+                  <option value="Part-Time">Part-Time</option>
+                  <option value="Contract">Contract</option>
+                  <option value="Intern">Intern</option>
+                  <option value="Consultant">Consultant</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                  Work Location <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <input
+                  value={form.work_location}
+                  onChange={(e) => setForm({ ...form, work_location: e.target.value })}
+                  placeholder="e.g. Vadodara, Gujarat"
+                  className="saas-input"
+                />
               </div>
             </div>
           </div>
@@ -740,13 +818,53 @@ export default function UserManagementPage({ navContext }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Monthly Leave Entitlement (PO Days)</label>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Monthly Leave (PL)</label>
                 <input
                   type="number"
                   min={0}
                   step="0.5"
                   value={form.monthly_leave_entitlement}
                   onChange={(e) => setForm({ ...form, monthly_leave_entitlement: Number(e.target.value) })}
+                  className="saas-input"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                  Menstrual Leave <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={form.menstrual_leave_balance}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      menstrual_leave_balance: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                    })
+                  }
+                  placeholder="0"
+                  className="saas-input"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
+                  Optional Leave <span className="font-normal text-[#64748B]">(Optional)</span>
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.5"
+                  value={form.optional_leave_balance}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      optional_leave_balance: e.target.value === '' ? '' : Math.max(0, Number(e.target.value)),
+                    })
+                  }
+                  placeholder="0"
                   className="saas-input"
                 />
               </div>
@@ -759,7 +877,7 @@ export default function UserManagementPage({ navContext }) {
                     onChange={(e) => setForm({ ...form, carry_forward_leave: e.target.checked })}
                     className="accent-[#2563EB] w-4 h-4 rounded"
                   />
-                  <span>Allow monthly unused leave balance carry-forward (off by default — resets every month)</span>
+                  <span>Allow monthly unused leave balance carry-forward</span>
                 </label>
               </div>
             </div>
@@ -773,7 +891,7 @@ export default function UserManagementPage({ navContext }) {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               {!editingId && (
                 <div>
-                  <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Initial Password *</label>
+                  <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Password *</label>
                   <div className="relative">
                     <input
                       type={showInitialPwd ? 'text' : 'password'}

@@ -69,10 +69,10 @@ export default function ContractorSheetPreview({
         </div>
       )}
 
-      {/* Spreadsheet Container matching Reference Image 1 */}
+      {/* Spreadsheet Container matching Reference Image 1 (always readable light report theme) */}
       <div
-        className="bg-white border border-black rounded-[6px] shadow-sm overflow-hidden text-black"
-        style={{ fontFamily: 'Arial, Helvetica, sans-serif' }}
+        className="report-preserve-light bg-white border border-black rounded-[6px] shadow-sm overflow-hidden text-black"
+        style={{ fontFamily: 'Arial, Helvetica, sans-serif', colorScheme: 'light' }}
       >
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[780px] text-[12px] leading-tight">
@@ -189,23 +189,30 @@ export default function ContractorSheetPreview({
               </tbody>
             </table>
 
-            {/* Right Summary */}
+            {/* Right Summary (Paid Leave & LOP always visible; UL/OL only when configured > 0) */}
             <table className="border-collapse w-full md:w-[300px] text-[12px] font-bold text-black">
               <tbody>
-                <tr>
-                  <td className="border border-black py-1 px-3 text-center w-20">L</td>
-                  <td className="border border-black py-1 px-3 text-center">Paid Leave</td>
-                  <td className="border border-black py-1 px-3 text-center w-16 tabular-nums">
-                    {summary.paidLeaveDays ?? 0}
-                  </td>
-                </tr>
-                <tr>
-                  <td className="border border-black py-1 px-3 text-center">A</td>
-                  <td className="border border-black py-1 px-3 text-center">LOP</td>
-                  <td className="border border-black py-1 px-3 text-center tabular-nums">
-                    {summary.lopDays ?? 0}
-                  </td>
-                </tr>
+                {(Array.isArray(summary.leaveSummaryRows) && summary.leaveSummaryRows.length > 0
+                  ? summary.leaveSummaryRows
+                  : [
+                      { code: 'L', label: 'Paid Leave', value: summary.paidLeaveDays ?? 0 },
+                      ...(summary.showMenstrualLeave
+                        ? [{ code: 'UL', label: 'Menstrual Leave', value: summary.menstrualLeaveDays ?? 0 }]
+                        : []),
+                      ...(summary.showOptionalLeave
+                        ? [{ code: 'OL', label: 'Optional Leave', value: summary.optionalLeaveDays ?? 0 }]
+                        : []),
+                      { code: 'A', label: 'LOP', value: summary.lopDays ?? 0 },
+                    ]
+                ).map((item) => (
+                  <tr key={item.code}>
+                    <td className="border border-black py-1 px-3 text-center w-20">{item.code}</td>
+                    <td className="border border-black py-1 px-3 text-center">{item.label}</td>
+                    <td className="border border-black py-1 px-3 text-center w-16 tabular-nums">
+                      {item.value ?? 0}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

@@ -75,13 +75,20 @@ function AppShell() {
   const navigateToPage = useCallback(
     (nextPage, nextContext = null, { pushHistory = true } = {}) => {
       if (!nextPage) return;
+      if (nextPage === 'user-reports') {
+        nextPage = 'user-history';
+        nextContext = {
+          view: 'reports',
+          ...(nextContext || {}),
+          nonce: Date.now(),
+        };
+      }
       if (nextPage === 'settings') {
         const requested = nextContext?.category;
         const allowedAdmin = new Set([
           'notification_settings',
           'security_settings',
           'backup',
-          'audit_logs',
           'appearance',
           'language',
           'about',
@@ -125,8 +132,8 @@ function AppShell() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [user, activePage, navigateToPage]);
 
-  const handleNavigate = (pageId) => {
-    navigateToPage(pageId, null);
+  const handleNavigate = (pageId, nextContext = null) => {
+    navigateToPage(pageId, nextContext);
   };
 
   const handleSearchSelect = (item) => {

@@ -663,7 +663,7 @@ ipcMain.on('app:getRuntimeConfigSync', (event) => {
 });
 
 ipcMain.handle('app:info', () => ({
-  name: 'AttendFlow Enterprise',
+  name: 'AttendFlow',
   version: app.getVersion(),
   platform: process.platform,
   arch: process.arch,

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Download, RefreshCw, RotateCw, CheckCircle2, AlertCircle, MonitorSmartphone } from 'lucide-react';
+import { Download, RefreshCw, RotateCw, CheckCircle2, AlertCircle, Info } from 'lucide-react';
 import { apiRequest } from '../../utils/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { useConfirm } from '../../context/ConfirmContext.jsx';
@@ -187,50 +187,34 @@ export default function AppUpdatePanel({ appMeta }) {
     ? `v${latestRelease.version_number}`
     : updateStatus === 'up-to-date'
       ? `v${currentVersion}`
-      : '—';
+      : 'Not available';
+
+  const infoFields = [
+    { label: 'Application Name', value: appMeta?.name || 'AttendFlow Enterprise' },
+    { label: 'Current Version', value: `v${currentVersion}` },
+    { label: 'Latest Available Version', value: latestVersionLabel },
+    {
+      label: 'Last Checked',
+      value: lastChecked ? new Date(lastChecked).toLocaleString() : 'Not checked yet',
+    },
+    { label: 'Build Date', value: appMeta?.build_date || '—' },
+  ];
 
   return (
     <SettingsCard
-      icon={MonitorSmartphone}
-      title="Application Updates"
-      description={
-        isDesktop
-          ? 'Check for approved Electron desktop updates, verify integrity, and install without manual uninstallation.'
-          : 'You are using the AttendFlow web application. Desktop installation updates apply only to the Electron app.'
-      }
+      icon={Info}
+      title="About Application"
     >
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        {[
-          { label: 'Current Version', value: `v${currentVersion}` },
-          { label: 'Latest Available', value: latestVersionLabel },
-          {
-            label: 'Last Checked',
-            value: lastChecked ? new Date(lastChecked).toLocaleString() : 'Not checked yet',
-          },
-          {
-            label: 'Update Status',
-            value:
-              updateStatus === 'up-to-date'
-                ? 'Up to date'
-                : updateStatus === 'available'
-                  ? 'Update available'
-                  : updateStatus === 'downloading'
-                    ? `Downloading (${progress}%)`
-                    : updateStatus === 'downloaded'
-                      ? 'Ready to install'
-                      : updateStatus === 'error'
-                        ? 'Error'
-                        : 'Idle',
-          },
-        ].map((item) => (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        {infoFields.map((item) => (
           <div
             key={item.label}
-            className="rounded-[12px] border border-[#E2E8F0] dark:border-[#2A3B59] bg-slate-50/70 dark:bg-[#111B30] px-3.5 py-2.5"
+            className="rounded-[12px] border border-[#E2E8F0] dark:border-[#2A3B59] bg-slate-50/70 dark:bg-[#111B30] px-4 py-3"
           >
             <div className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
               {item.label}
             </div>
-            <div className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] mt-0.5 truncate">
+            <div className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] mt-0.5 truncate">
               {item.value}
             </div>
           </div>
@@ -291,7 +275,7 @@ export default function AppUpdatePanel({ appMeta }) {
         </div>
       )}
 
-      {isDesktop ? (
+      {isDesktop && (
         <div className="flex flex-wrap gap-2.5 pt-1">
           <button
             type="button"
@@ -325,10 +309,6 @@ export default function AppUpdatePanel({ appMeta }) {
               Install & Restart
             </button>
           )}
-        </div>
-      ) : (
-        <div className="text-xs text-[#64748B] dark:text-[#94A3B8]">
-          Web application version: <strong>v{currentVersion}</strong> (automatically updated on deployment).
         </div>
       )}
     </SettingsCard>

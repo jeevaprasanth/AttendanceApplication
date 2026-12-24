@@ -1,8 +1,8 @@
 {
   "name": "attendflow-enterprise",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "description": "AttendFlow - Enterprise Desktop Attendance Management Application",
-  "author": "AttendFlow Enterprise",
+  "author": "AttendFlow",
   "main": "electron/main.cjs",
   "scripts": {
     "install:all": "npm install && npm --prefix backend install && npm --prefix frontend install",
@@ -21,7 +21,7 @@
   "build": {
     "appId": "com.attendflow.enterprise",
     "productName": "AttendFlow",
-    "copyright": "Copyright © 2026 AttendFlow Enterprise",
+    "copyright": "Copyright © 2026 AttendFlow",
     "directories": {
       "buildResources": "build",
       "output": "dist_electron"

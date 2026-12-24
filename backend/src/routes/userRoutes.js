@@ -45,11 +45,30 @@ router.post('/', requireAuth, requirePasswordChanged, requireRole('ADMIN'), asyn
       email,
       mobile_number,
       joining_date,
+      employment_type,
+      work_location,
       user_status,
       role_id,
       monthly_leave_entitlement,
+      menstrual_leave_balance,
+      optional_leave_balance,
       carry_forward_leave,
     } = req.body || {};
+
+    const cleanMenstrualLeave =
+      menstrual_leave_balance !== undefined && menstrual_leave_balance !== '' && menstrual_leave_balance !== null
+        ? Number(menstrual_leave_balance)
+        : 0;
+    const cleanOptionalLeave =
+      optional_leave_balance !== undefined && optional_leave_balance !== '' && optional_leave_balance !== null
+        ? Number(optional_leave_balance)
+        : 0;
+    if (Number.isNaN(cleanMenstrualLeave) || cleanMenstrualLeave < 0) {
+      return res.status(400).json({ error: 'Menstrual Leave entitlement must be a non-negative number.' });
+    }
+    if (Number.isNaN(cleanOptionalLeave) || cleanOptionalLeave < 0) {
+      return res.status(400).json({ error: 'Optional Leave entitlement must be a non-negative number.' });
+    }
 
     const cleanContractor = String(contractor_name || '').trim();
     const cleanDepartment = String(department_name || '').trim();
@@ -72,6 +91,8 @@ router.post('/', requireAuth, requirePasswordChanged, requireRole('ADMIN'), asyn
     const cleanEmail = email && String(email).trim() ? String(email).trim() : null;
     const cleanMobile = mobile_number && String(mobile_number).trim() ? String(mobile_number).trim() : null;
     const cleanJoiningDate = joining_date && String(joining_date).trim() ? String(joining_date).trim() : null;
+    const cleanEmploymentType = employment_type && String(employment_type).trim() ? String(employment_type).trim() : null;
+    const cleanWorkLocation = work_location && String(work_location).trim() ? String(work_location).trim() : null;
     const created = await store.createUser({
       employee_name: String(employee_name).trim(),
       ps_number: normalizedPs,
@@ -90,8 +111,12 @@ router.post('/', requireAuth, requirePasswordChanged, requireRole('ADMIN'), asyn
       email: cleanEmail,
       mobile_number: cleanMobile,
       joining_date: cleanJoiningDate,
+      employment_type: cleanEmploymentType,
+      work_location: cleanWorkLocation,
       user_status: user_status || 'Active',
       monthly_leave_entitlement: monthly_leave_entitlement !== undefined ? Number(monthly_leave_entitlement) : 2,
+      menstrual_leave_balance: cleanMenstrualLeave,
+      optional_leave_balance: cleanOptionalLeave,
       carry_forward_leave: Boolean(carry_forward_leave),
     });
 
@@ -118,6 +143,26 @@ router.patch('/:id', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
     }
     if (updates.contractor_name !== undefined && !String(updates.contractor_name || '').trim()) {
       return res.status(400).json({ error: 'Contractor Name is required.' });
+    }
+    if (updates.menstrual_leave_balance !== undefined) {
+      const val =
+        updates.menstrual_leave_balance === '' || updates.menstrual_leave_balance === null
+          ? 0
+          : Number(updates.menstrual_leave_balance);
+      if (Number.isNaN(val) || val < 0) {
+        return res.status(400).json({ error: 'Menstrual Leave entitlement must be a non-negative number.' });
+      }
+      updates.menstrual_leave_balance = val;
+    }
+    if (updates.optional_leave_balance !== undefined) {
+      const val =
+        updates.optional_leave_balance === '' || updates.optional_leave_balance === null
+          ? 0
+          : Number(updates.optional_leave_balance);
+      if (Number.isNaN(val) || val < 0) {
+        return res.status(400).json({ error: 'Optional Leave entitlement must be a non-negative number.' });
+      }
+      updates.optional_leave_balance = val;
     }
 
     const updated = await store.updateUser(req.params.id, updates);

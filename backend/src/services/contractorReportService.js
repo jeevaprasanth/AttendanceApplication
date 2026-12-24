@@ -271,6 +271,8 @@ export function buildContractorAttendanceSheet({
   let weeklyOffDays = 0;
   let holidayDays = 0;
   let periodPaidLeaveDays = 0;
+  let menstrualLeaveDays = 0;
+  let optionalLeaveDays = 0;
   let lopDays = 0;
   let unapprovedAbsentDays = 0;
 
@@ -281,10 +283,16 @@ export function buildContractorAttendanceSheet({
     const officialHoliday = holidayMap.get(dateStr) || null;
     const att = attByDate.get(dateStr) || null;
 
-    // Prioritize approved paid leave if overlapping records exist, else unpaid
+    // Deduplicate overlapping approved leave requests on the same date:
+    // Priority: Paid Leave > Menstrual Leave > Optional Leave > LOP / Unpaid Leave
     const dayLeaves = approvedLeaves.filter((l) => l.start_date <= dateStr && dateStr <= l.end_date);
+    const isLopType = (t) => t === 'Unpaid Leave' || t === 'LOP - Loss of Pay';
     const leave =
-      dayLeaves.find((l) => l.leave_type !== 'Unpaid Leave') || dayLeaves[0] || null;
+      dayLeaves.find((l) => !isLopType(l.leave_type) && l.leave_type !== 'Menstrual Leave' && l.leave_type !== 'Optional Leave') ||
+      dayLeaves.find((l) => l.leave_type === 'Menstrual Leave') ||
+      dayLeaves.find((l) => l.leave_type === 'Optional Leave') ||
+      dayLeaves[0] ||
+      null;
 
     const hasAttended = Boolean(att && (att.punch_in_time || isAttendedStatus(att.attendance_status)));
     const projectValues = {};
@@ -325,12 +333,23 @@ export function buildContractorAttendanceSheet({
     } else if (leave) {
       const isHalf = leave.start_date === leave.end_date && Number(leave.days_count) === 0.5;
       const weight = isHalf ? 0.5 : 1;
-      statusCode = 'L';
-      if (leave.leave_type === 'Unpaid Leave') {
+      if (isLopType(leave.leave_type)) {
+        statusCode = 'L';
         category = 'LOP';
         lopDays += weight;
         remarksList.push(`LOP (${leave.leave_type})${leave.reason ? ` - ${leave.reason}` : ''}`);
+      } else if (leave.leave_type === 'Menstrual Leave') {
+        statusCode = 'UL';
+        category = 'MENSTRUAL_LEAVE';
+        menstrualLeaveDays += weight;
+        remarksList.push(`Menstrual Leave${leave.reason ? ` - ${leave.reason}` : ''}`);
+      } else if (leave.leave_type === 'Optional Leave') {
+        statusCode = 'OL';
+        category = 'OPTIONAL_LEAVE';
+        optionalLeaveDays += weight;
+        remarksList.push(`Optional Leave${leave.reason ? ` - ${leave.reason}` : ''}`);
       } else {
+        statusCode = 'L';
         category = 'PAID_LEAVE';
         periodPaidLeaveDays += weight;
         remarksList.push(`${leave.leave_type}${leave.reason ? ` - ${leave.reason}` : ''}`);
@@ -391,6 +410,23 @@ export function buildContractorAttendanceSheet({
   const contractorName = String(employee.contractor_name || 'AUTHENTIC ENCON PVT LTD.').trim();
   const displayEmployeeName = String(employee.employee_name || '').trim().toUpperCase();
 
+  // Conditional leave summary rows driven by configured MySQL entitlements (> 0)
+  const configuredMenstrual = Number(employee.menstrual_leave_balance ?? 0);
+  const configuredOptional = Number(employee.optional_leave_balance ?? 0);
+  const showMenstrualLeave = configuredMenstrual > 0;
+  const showOptionalLeave = configuredOptional > 0;
+
+  const leaveSummaryRows = [
+    { code: 'L', label: 'Paid Leave', value: Number(periodPaidLeaveDays.toFixed(1)) },
+    ...(showMenstrualLeave
+      ? [{ code: 'UL', label: 'Menstrual Leave', value: Number(menstrualLeaveDays.toFixed(1)) }]
+      : []),
+    ...(showOptionalLeave
+      ? [{ code: 'OL', label: 'Optional Leave', value: Number(optionalLeaveDays.toFixed(1)) }]
+      : []),
+    { code: 'A', label: 'LOP', value: Number(lopDays.toFixed(1)) },
+  ];
+
   return {
     header: {
       contractorName,
@@ -413,8 +449,13 @@ export function buildContractorAttendanceSheet({
       weeklyOffDays,
       holidayDays,
       paidLeaveDays: Number(periodPaidLeaveDays.toFixed(1)),
+      menstrualLeaveDays: Number(menstrualLeaveDays.toFixed(1)),
+      optionalLeaveDays: Number(optionalLeaveDays.toFixed(1)),
       lopDays: Number(lopDays.toFixed(1)),
       unapprovedAbsentDays,
+      showMenstrualLeave,
+      showOptionalLeave,
+      leaveSummaryRows,
     },
     leaveStatus: {
       entitled: entitledX,
@@ -455,7 +496,7 @@ function applyBorderRange(ws, r1, c1, r2, c2) {
 
 export async function generateContractorExcelBuffer(sheet) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'AttendFlow Enterprise';
+  wb.creator = 'AttendFlow';
   wb.created = new Date();
 
   const projectCols = sheet.projectColumns || [];
@@ -576,34 +617,45 @@ export async function generateContractorExcelBuffer(sheet) {
 
   curRowIdx += 2;
 
-  // Summary Block: Left (P / W/OFF / H) & Right (L / A)
+  // Summary Block: Left (P / W/OFF / H) & Right (L / UL / OL / A)
   const leftRows = [
     ['P', 'Present Days', sheet.summary?.presentDays ?? 0],
     ['W/OFF', 'Weekly OFF', sheet.summary?.weeklyOffDays ?? 0],
     ['H', 'Holiday', sheet.summary?.holidayDays ?? 0],
   ];
-  const rightRows = [
-    ['L', 'Paid Leave', sheet.summary?.paidLeaveDays ?? 0],
-    ['A', 'LOP', sheet.summary?.lopDays ?? 0],
-  ];
+  const rightRows = Array.isArray(sheet.summary?.leaveSummaryRows) && sheet.summary.leaveSummaryRows.length > 0
+    ? sheet.summary.leaveSummaryRows.map((r) => [r.code, r.label, r.value ?? 0])
+    : [
+        ['L', 'Paid Leave', sheet.summary?.paidLeaveDays ?? 0],
+        ...(sheet.summary?.showMenstrualLeave
+          ? [['UL', 'Menstrual Leave', sheet.summary?.menstrualLeaveDays ?? 0]]
+          : []),
+        ...(sheet.summary?.showOptionalLeave
+          ? [['OL', 'Optional Leave', sheet.summary?.optionalLeaveDays ?? 0]]
+          : []),
+        ['A', 'LOP', sheet.summary?.lopDays ?? 0],
+      ];
 
   const rightStartCol = Math.max(5, totalCols - 2);
-  for (let i = 0; i < 3; i++) {
+  const summaryRowCount = Math.max(leftRows.length, rightRows.length);
+  for (let i = 0; i < summaryRowCount; i++) {
     const rIdx = curRowIdx + i;
     ws.getRow(rIdx).height = 19;
 
-    const [lCode, lLabel, lVal] = leftRows[i];
-    [
-      [2, lCode, true],
-      [3, lLabel, true],
-      [4, lVal, true],
-    ].forEach(([col, text, bold]) => {
-      const c = ws.getCell(rIdx, col);
-      c.value = text;
-      c.font = { name: 'Arial', size: 10, bold, color: { argb: 'FF000000' } };
-      c.alignment = { horizontal: 'center', vertical: 'middle' };
-      c.border = THIN_BLACK_BORDER;
-    });
+    if (leftRows[i]) {
+      const [lCode, lLabel, lVal] = leftRows[i];
+      [
+        [2, lCode, true],
+        [3, lLabel, true],
+        [4, lVal, true],
+      ].forEach(([col, text, bold]) => {
+        const c = ws.getCell(rIdx, col);
+        c.value = text;
+        c.font = { name: 'Arial', size: 10, bold, color: { argb: 'FF000000' } };
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+        c.border = THIN_BLACK_BORDER;
+      });
+    }
 
     if (rightRows[i]) {
       const [rCode, rLabel, rVal] = rightRows[i];
@@ -621,7 +673,7 @@ export async function generateContractorExcelBuffer(sheet) {
     }
   }
 
-  curRowIdx += 4;
+  curRowIdx += summaryRowCount + 1;
 
   // Bottom 3-Block Layout: Prepared By (cols 1-2) | Leave Status (cols 3-4) | Authorised By (cols 5-totalCols)
   const footerStart = curRowIdx;

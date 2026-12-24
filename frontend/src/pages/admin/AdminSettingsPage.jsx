@@ -46,7 +46,6 @@ const ADMIN_CATEGORIES = [
   { id: 'notification_settings', label: 'Notification Settings', icon: Bell },
   { id: 'security_settings', label: 'Security Settings', icon: ShieldCheck },
   { id: 'backup', label: 'Backup & Restore', icon: DatabaseBackup },
-  { id: 'audit_logs', label: 'Audit Logs', icon: History },
   { id: 'about', label: 'About Application', icon: Info },
 ];
 
@@ -379,7 +378,6 @@ export default function AdminSettingsPage({ onNavigate, modalCategory = null }) 
     'language',
     'about',
     'app_updates',
-    'audit_logs',
     'backup',
   ].includes(activeTab);
 
@@ -1237,51 +1235,7 @@ export default function AdminSettingsPage({ onNavigate, modalCategory = null }) 
 
               {/* ABOUT APPLICATION (includes Application Updates) */}
               {(activeTab === 'about' || activeTab === 'app_updates') && (
-                <div className="space-y-5">
-                  <SettingsCard
-                    icon={Info}
-                    title={t('settings.about', 'About Application')}
-                    description="Application details, current version, and runtime environment."
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                      {[
-                        { label: 'Application Name', value: appMeta?.name || 'AttendFlow Enterprise' },
-                        {
-                          label: 'Application Version',
-                          value: `v${
-                            (typeof window !== 'undefined' && window.electronAPI?.appVersion) ||
-                            appMeta?.version ||
-                            '1.0.0'
-                          }`,
-                        },
-                        { label: 'Build Date', value: appMeta?.build_date || '—' },
-                        { label: 'Runtime Environment', value: appMeta?.environment || 'production' },
-                        { label: 'Backend Node.js', value: appMeta?.node_version || '—' },
-                        { label: 'Database', value: appMeta?.database || 'MySQL' },
-                        {
-                          label: 'Platform',
-                          value:
-                            typeof window !== 'undefined' && window.electronAPI
-                              ? 'Electron Desktop'
-                              : 'Web Browser',
-                        },
-                      ].map((row) => (
-                        <div
-                          key={row.label}
-                          className="rounded-[12px] border border-[#E2E8F0] dark:border-[#2A3B59] bg-slate-50/70 dark:bg-[#111B30] px-4 py-3"
-                        >
-                          <div className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
-                            {row.label}
-                          </div>
-                          <div className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] mt-0.5 truncate">
-                            {row.value}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </SettingsCard>
-                  <AppUpdatePanel appMeta={appMeta} />
-                </div>
+                <AppUpdatePanel appMeta={appMeta} />
               )}
 
               {/* LANGUAGE (Admin Personal Language: English / Tamil / Hindi) */}

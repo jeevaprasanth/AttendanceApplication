@@ -6,6 +6,7 @@ import { useSettings } from '../../context/SettingsContext.jsx';
 import { ADMIN_SETTINGS_MENU, USER_SETTINGS_MENU } from '../layout/Sidebar.jsx';
 import UserSettingsPage from '../../pages/user/UserSettingsPage.jsx';
 import AdminSettingsPage from '../../pages/admin/AdminSettingsPage.jsx';
+import { SettingsModalContext } from './SettingsPrimitives.jsx';
 
 export default function SettingsModalHost({ category, onClose, onNavigate }) {
   const { isAdmin } = useAuth();
@@ -18,7 +19,6 @@ export default function SettingsModalHost({ category, onClose, onNavigate }) {
 
   const isWide =
     category === 'about' ||
-    category === 'audit_logs' ||
     category === 'backup' ||
     category === 'holiday_policy' ||
     category === 'notifications' ||
@@ -72,26 +72,28 @@ export default function SettingsModalHost({ category, onClose, onNavigate }) {
 
             {/* Modal Scrollable Content (ONLY selected category) */}
             <div className="p-4 sm:p-6 overflow-y-auto flex-1 bg-slate-50/40 dark:bg-[#0F172A]/35">
-              {isAdmin ? (
-                <AdminSettingsPage
-                  key={`admin-modal-${category}`}
-                  modalCategory={category}
-                  onNavigate={(target) => {
-                    onClose?.();
-                    onNavigate?.(target);
-                  }}
-                />
-              ) : (
-                <UserSettingsPage
-                  key={`user-modal-${category}`}
-                  modalCategory={category}
-                  onClose={onClose}
-                  onNavigate={(target) => {
-                    onClose?.();
-                    onNavigate?.(target);
-                  }}
-                />
-              )}
+              <SettingsModalContext.Provider value={true}>
+                {isAdmin ? (
+                  <AdminSettingsPage
+                    key={`admin-modal-${category}`}
+                    modalCategory={category}
+                    onNavigate={(target) => {
+                      onClose?.();
+                      onNavigate?.(target);
+                    }}
+                  />
+                ) : (
+                  <UserSettingsPage
+                    key={`user-modal-${category}`}
+                    modalCategory={category}
+                    onClose={onClose}
+                    onNavigate={(target) => {
+                      onClose?.();
+                      onNavigate?.(target);
+                    }}
+                  />
+                )}
+              </SettingsModalContext.Provider>
             </div>
           </motion.div>
         </motion.div>

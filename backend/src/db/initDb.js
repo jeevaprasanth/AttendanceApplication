@@ -76,6 +76,26 @@ export async function initializeDatabase() {
         `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN MonthlyLeaveEntitlement DECIMAL(4,1) NOT NULL DEFAULT 2.0 AFTER EarnedLeaveBalance`
       );
     }
+    if (!userColNames.has('EmploymentType')) {
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN EmploymentType VARCHAR(60) NULL AFTER JoiningDate`
+      );
+    }
+    if (!userColNames.has('WorkLocation')) {
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN WorkLocation VARCHAR(120) NULL AFTER EmploymentType`
+      );
+    }
+    if (!userColNames.has('MenstrualLeaveBalance')) {
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN MenstrualLeaveBalance DECIMAL(4,1) NOT NULL DEFAULT 0.0 AFTER MonthlyLeaveEntitlement`
+      );
+    }
+    if (!userColNames.has('OptionalLeaveBalance')) {
+      await bootstrapConn.query(
+        `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN OptionalLeaveBalance DECIMAL(4,1) NOT NULL DEFAULT 0.0 AFTER MenstrualLeaveBalance`
+      );
+    }
     if (!userColNames.has('CarryForwardLeave')) {
       await bootstrapConn.query(
         `ALTER TABLE \`${mysqlConfig.database}\`.users ADD COLUMN CarryForwardLeave TINYINT(1) NOT NULL DEFAULT 0 AFTER MonthlyLeaveEntitlement`
@@ -198,7 +218,7 @@ export async function initializeDatabase() {
       `CREATE TABLE IF NOT EXISTS \`${mysqlConfig.database}\`.user_settings (
         Id INT AUTO_INCREMENT NOT NULL,
         UserId INT NOT NULL,
-        ThemeMode VARCHAR(20) NOT NULL DEFAULT 'light',
+        ThemeMode VARCHAR(20) NOT NULL DEFAULT 'system',
         NotificationsJson TEXT NULL,
         DateFormat VARCHAR(30) NOT NULL DEFAULT 'DD-MM-YYYY',
         TimeFormat VARCHAR(10) NOT NULL DEFAULT '12h',

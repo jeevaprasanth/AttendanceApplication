@@ -49,7 +49,6 @@ export const ADMIN_SETTINGS_MENU = [
   { id: 'notification_settings', label: 'Notification Settings', labelKey: 'settings.notificationSettings', icon: Bell },
   { id: 'security_settings', label: 'Security Settings', labelKey: 'settings.securitySettings', icon: ShieldCheck },
   { id: 'backup', label: 'Backup & Restore', labelKey: 'settings.backup', icon: DatabaseBackup },
-  { id: 'audit_logs', label: 'Audit Logs', labelKey: 'settings.auditLogs', icon: History },
   { id: 'appearance', label: 'Appearance', labelKey: 'settings.appearance', icon: Palette },
   { id: 'language', label: 'Language', labelKey: 'settings.language', icon: Globe },
   { id: 'about', label: 'About Application', labelKey: 'settings.about', icon: Info },

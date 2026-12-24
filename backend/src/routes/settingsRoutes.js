@@ -13,7 +13,7 @@ function readAppMeta() {
   try {
     const pkg = JSON.parse(fs.readFileSync(ROOT_PKG_PATH, 'utf8'));
     return {
-      name: 'AttendFlow Enterprise',
+      name: 'AttendFlow',
       version: pkg.version || '1.0.0',
       description: pkg.description || 'Enterprise Attendance Management System',
       build_date: new Date().toISOString().slice(0, 10),
@@ -23,7 +23,7 @@ function readAppMeta() {
     };
   } catch {
     return {
-      name: 'AttendFlow Enterprise',
+      name: 'AttendFlow',
       version: '1.0.0',
       description: 'Enterprise Attendance Management System',
       build_date: new Date().toISOString().slice(0, 10),
@@ -46,7 +46,7 @@ function safeJsonParse(raw, fallback) {
 }
 
 const DEFAULT_USER_SETTINGS = {
-  theme_mode: 'light',
+  theme_mode: 'system',
   notifications: {
     attendance_notifications: true,
     leave_approval_notifications: true,
@@ -65,7 +65,7 @@ const DEFAULT_USER_SETTINGS = {
 
 const DEFAULT_COMPANY_SETTINGS = {
   company: {
-    name: 'AttendFlow Enterprise',
+    name: 'AttendFlow',
     logo_data_url: '',
     address: '',
   },
@@ -157,7 +157,7 @@ async function getUserSettingsRow(userId) {
   }
   const r = rows[0];
   return {
-    theme_mode: ['light', 'dark', 'system'].includes(r.ThemeMode) ? r.ThemeMode : 'light',
+    theme_mode: ['light', 'dark', 'system'].includes(r.ThemeMode) ? r.ThemeMode : 'system',
     notifications: {
       ...DEFAULT_USER_SETTINGS.notifications,
       ...safeJsonParse(r.NotificationsJson, {}),

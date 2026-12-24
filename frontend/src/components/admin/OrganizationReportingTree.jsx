@@ -444,7 +444,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
       setNodes(persisted);
       setSavedSnapshot(serializeNodes(persisted));
       setUpdatedAt(res.updated_at || new Date().toISOString());
-      showToast(res.message || 'Organization Reporting Tree saved successfully.', 'success');
+      showToast(res.message || 'Organization Tree saved successfully.', 'success');
     } catch (err) {
       showToast(err.message || 'Failed to save reporting tree.', 'error');
     } finally {
@@ -507,13 +507,13 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
           </div>
           <div className="min-w-0">
             <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-tight">
-              Organization Reporting Tree
+              Organization Tree
             </h2>
             <p className="text-xs text-[#64748B] dark:text-[#94A3B8] mt-0.5">
-              Drag employees onto your manager card or onto any employee node to build an unlimited multi-level hierarchy.
+              
               {updatedAt && (
                 <span className="ml-1.5 text-[11px] opacity-80">
-                  · Last saved: {new Date(updatedAt).toLocaleString()}
+                  Last saved: {new Date(updatedAt).toLocaleString()}
                 </span>
               )}
             </p>
@@ -560,9 +560,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
               <span className="text-xs font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
                 Assigned Employees ({poolEmployees.length} available)
               </span>
-              <span className="text-[11px] text-[#94A3B8]">
-                Drag onto Manager or any employee node, or click +
-              </span>
+              
             </div>
 
             {assigned.length === 0 ? (
@@ -626,7 +624,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                     <button
                       type="button"
                       onClick={() => managerFileRef.current?.click()}
-                      title="Click to upload and crop manager profile photo"
+                      title="upload and crop profile photo"
                       className="group relative rounded-full focus:outline-none focus:ring-2 focus:ring-[#2563EB] cursor-pointer"
                     >
                       <UserAvatar

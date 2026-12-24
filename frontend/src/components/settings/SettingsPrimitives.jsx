@@ -1,6 +1,8 @@
 import React from 'react';
 import { Sun, Moon, Monitor, Check, Bell, Clock, CalendarDays, CheckCheck } from 'lucide-react';
 
+export const SettingsModalContext = React.createContext(false);
+
 export function SettingsToggle({ label, description, checked, onChange, disabled = false }) {
   return (
     <div className="flex items-start justify-between gap-4 py-3.5 border-b border-slate-100 dark:border-[#24344F] last:border-b-0">
@@ -32,29 +34,48 @@ export function SettingsToggle({ label, description, checked, onChange, disabled
   );
 }
 
-export function SettingsCard({ icon: Icon, title, description, badge, children, footer }) {
+export function SettingsCard({
+  icon: Icon,
+  title,
+  description,
+  badge,
+  children,
+  footer,
+  keepHeader = false,
+}) {
+  const inModal = React.useContext(SettingsModalContext);
+  const showHeader = !inModal || keepHeader;
+
   return (
     <section className="rounded-[20px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#2A3B59] shadow-[0_8px_28px_-12px_rgba(30,64,175,0.12)] dark:shadow-[0_12px_32px_-12px_rgba(0,0,0,0.45)] overflow-hidden">
-      <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 dark:border-[#24344F] flex items-start justify-between gap-3">
-        <div className="flex items-start gap-3.5 min-w-0">
-          {Icon && (
-            <div className="w-10 h-10 rounded-[12px] bg-[#EFF6FF] dark:bg-[#1E3A8A]/35 border border-[#DBEAFE] dark:border-[#3B82F6]/30 text-[#2563EB] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
-              <Icon className="w-5 h-5" />
-            </div>
-          )}
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-tight">
-              {title}
-            </h2>
-            {description && (
-              <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-[#94A3B8] mt-1">
-                {description}
-              </p>
+      {showHeader ? (
+        <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-slate-100 dark:border-[#24344F] flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3.5 min-w-0">
+            {Icon && (
+              <div className="w-10 h-10 rounded-[12px] bg-[#EFF6FF] dark:bg-[#1E3A8A]/35 border border-[#DBEAFE] dark:border-[#3B82F6]/30 text-[#2563EB] dark:text-[#60A5FA] flex items-center justify-center shrink-0">
+                <Icon className="w-5 h-5" />
+              </div>
             )}
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-tight">
+                {title}
+              </h2>
+              {description && (
+                <p className="text-xs sm:text-[13px] text-[#64748B] dark:text-[#94A3B8] mt-1">
+                  {description}
+                </p>
+              )}
+            </div>
           </div>
+          {badge}
         </div>
-        {badge}
-      </div>
+      ) : (
+        badge && (
+          <div className="px-5 sm:px-6 pt-4 flex items-center justify-end">
+            {badge}
+          </div>
+        )
+      )}
       <div className="px-5 sm:px-6 py-5 space-y-4">{children}</div>
       {footer && (
         <div className="px-5 sm:px-6 py-3.5 bg-slate-50/70 dark:bg-[#111B30]/70 border-t border-slate-100 dark:border-[#24344F] flex flex-wrap items-center justify-end gap-2.5">

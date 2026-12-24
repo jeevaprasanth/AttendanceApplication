@@ -155,7 +155,7 @@ export default function UserContractorReportsView({ embedded = false }) {
     <div className="space-y-4">
       {/* Compact Attendance Period Section */}
       <form onSubmit={handleGenerate} className="app-card px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-2">
-        <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#A8B6CC]">
+        <div className="flex items-center gap-1.5 text-[15px] font-bold tracking-wider text-[#0F172A] dark:text-[#0F172A]">
           <Calendar className="w-3.5 h-3.5 text-[#2563EB]" />
           <span>Attendance Period</span>
         </div>
@@ -164,7 +164,7 @@ export default function UserContractorReportsView({ embedded = false }) {
           {/* Left Group: Date Fields */}
           <div className="flex flex-wrap sm:flex-nowrap items-end gap-2.5 shrink-0">
             <div className="w-[calc(50%-5px)] sm:w-[148px] shrink-0">
-              <label className="block text-[11px] font-semibold text-[#64748B] dark:text-[#A8B6CC] mb-1">
+              <label className="block text-[11px] font-semibold text-[#0F172A] dark:text-[#A8B6CC] mb-1">
                 From Date
               </label>
               <input
@@ -176,7 +176,7 @@ export default function UserContractorReportsView({ embedded = false }) {
             </div>
 
             <div className="w-[calc(50%-5px)] sm:w-[148px] shrink-0">
-              <label className="block text-[11px] font-semibold text-[#64748B] dark:text-[#A8B6CC] mb-1">
+              <label className="block text-[11px] font-semibold text-[#0F172A] dark:text-[#A8B6CC] mb-1">
                 To Date
               </label>
               <input

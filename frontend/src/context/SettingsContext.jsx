@@ -8,7 +8,7 @@ const SettingsContext = createContext(null);
 const LOCAL_PREFS_KEY = 'attendflow-user-prefs-cache';
 
 export const DEFAULT_USER_PREFS = {
-  theme_mode: 'light',
+  theme_mode: 'system',
   notifications: {
     attendance_notifications: true,
     leave_approval_notifications: true,

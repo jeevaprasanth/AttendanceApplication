@@ -238,14 +238,14 @@ router.put('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
       actionType: 'SAVE_ORG_TREE',
       targetType: 'org_reporting_tree_nodes',
       targetId: String(managerId),
-      summary: `Saved multi-level Organization Reporting Tree (${cleaned.length} employee node(s)).`,
+      summary: `Saved multi-level Organization Tree (${cleaned.length} employee node(s)).`,
     });
 
     res.json({
       ok: true,
       saved_nodes: cleaned,
       updated_at: new Date().toISOString(),
-      message: 'Organization Reporting Tree saved successfully.',
+      message: 'Organization Tree saved successfully.',
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

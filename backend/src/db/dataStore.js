@@ -6,7 +6,14 @@ function mapUserRow(r, assignedProjects = []) {
     assignedProjects.length > 0
       ? assignedProjects
       : r.ProjectId
-      ? [{ id: r.ProjectId, project_code: r.ProjectCode, project_name: r.ProjectName }]
+      ? [
+          {
+            id: r.ProjectId,
+            project_code: r.ProjectCode,
+            project_name: r.ProjectName,
+            project_status: r.ProjectStatus || 'Active',
+          },
+        ]
       : [];
   return {
     id: r.Id,
@@ -30,10 +37,14 @@ function mapUserRow(r, assignedProjects = []) {
     profile_image_url: r.ProfileImageUrl || '',
     contractor_name: r.ContractorName || '',
     joining_date: r.JoiningDate,
+    employment_type: r.EmploymentType || '',
+    work_location: r.WorkLocation || '',
     user_status: r.Status,
     leave_balance_casual: r.CasualLeaveBalance,
     leave_balance_sick: r.SickLeaveBalance,
     leave_balance_earned: r.EarnedLeaveBalance,
+    menstrual_leave_balance: Number(r.MenstrualLeaveBalance ?? 0),
+    optional_leave_balance: Number(r.OptionalLeaveBalance ?? 0),
     monthly_leave_entitlement: Number(r.MonthlyLeaveEntitlement ?? 2),
     carry_forward_leave: Boolean(r.CarryForwardLeave),
     auth_provider: r.AuthProvider,
@@ -51,12 +62,12 @@ const USER_SELECT_COLUMNS = `
     u.Id, u.EmployeeName, u.PSNumber, u.Username, u.PasswordHash, u.MustChangePassword,
     u.Email, u.MobileNumber, u.Designation, u.DepartmentId, u.ProjectId, u.RoleId,
     u.ReportingManager, u.ReportingManagerId, u.ReportingManagerDesignation, u.ContractorName, u.ProfileImageUrl,
-    u.JoiningDate, u.Status, u.CasualLeaveBalance, u.SickLeaveBalance,
-    u.EarnedLeaveBalance, u.MonthlyLeaveEntitlement, u.CarryForwardLeave,
+    u.JoiningDate, u.EmploymentType, u.WorkLocation, u.Status, u.CasualLeaveBalance, u.SickLeaveBalance,
+    u.EarnedLeaveBalance, u.MonthlyLeaveEntitlement, u.MenstrualLeaveBalance, u.OptionalLeaveBalance, u.CarryForwardLeave,
     u.AuthProvider, u.ExternalSsoId,
     r.RoleName,
     d.DepartmentName, d.DepartmentCode,
-    p.ProjectName, p.ProjectCode
+    p.ProjectName, p.ProjectCode, p.Status AS ProjectStatus
   FROM users u
   INNER JOIN roles r ON u.RoleId = r.Id
   INNER JOIN departments d ON u.DepartmentId = d.Id
@@ -71,7 +82,7 @@ async function loadUserProjectsMap(userId = null) {
     params.push(Number(userId));
   }
   const [rows] = await getPool().query(
-    `SELECT up.UserId AS user_id, p.Id AS id, p.ProjectCode AS project_code, p.ProjectName AS project_name
+    `SELECT up.UserId AS user_id, p.Id AS id, p.ProjectCode AS project_code, p.ProjectName AS project_name, p.Status AS project_status
      FROM user_projects up
      INNER JOIN projects p ON up.ProjectId = p.Id
      WHERE ${where.join(' AND ')}
@@ -85,6 +96,7 @@ async function loadUserProjectsMap(userId = null) {
       id: row.id,
       project_code: row.project_code,
       project_name: row.project_name,
+      project_status: row.project_status || 'Active',
     });
   }
   return byUser;
@@ -333,10 +345,10 @@ export const store = {
         `INSERT INTO users (
           EmployeeName, PSNumber, Username, PasswordHash, MustChangePassword,
           Email, MobileNumber, Designation, DepartmentId, ProjectId, RoleId,
-          ReportingManager, ReportingManagerId, ReportingManagerDesignation, ContractorName, JoiningDate, Status,
+          ReportingManager, ReportingManagerId, ReportingManagerDesignation, ContractorName, JoiningDate, EmploymentType, WorkLocation, Status,
           CasualLeaveBalance, SickLeaveBalance, EarnedLeaveBalance,
-          MonthlyLeaveEntitlement, CarryForwardLeave, ProfileImageUrl, AuthProvider
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'LOCAL')`,
+          MonthlyLeaveEntitlement, MenstrualLeaveBalance, OptionalLeaveBalance, CarryForwardLeave, ProfileImageUrl, AuthProvider
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'LOCAL')`,
         [
           payload.employee_name,
           payload.ps_number,
@@ -354,11 +366,15 @@ export const store = {
           payload.reporting_manager_designation || null,
           contractor,
           payload.joining_date || null,
+          payload.employment_type || null,
+          payload.work_location || null,
           payload.user_status || 'Active',
           payload.leave_balance_casual ?? 10,
           payload.leave_balance_sick ?? 10,
           payload.leave_balance_earned ?? 15,
           Number(payload.monthly_leave_entitlement ?? 2),
+          Math.max(0, Number(payload.menstrual_leave_balance ?? 0)),
+          Math.max(0, Number(payload.optional_leave_balance ?? 0)),
           payload.carry_forward_leave ? 1 : 0,
           payload.profile_image_url || null,
         ]
@@ -393,11 +409,15 @@ export const store = {
         email: 'Email',
         mobile_number: 'MobileNumber',
         joining_date: 'JoiningDate',
+        employment_type: 'EmploymentType',
+        work_location: 'WorkLocation',
         user_status: 'Status',
         leave_balance_casual: 'CasualLeaveBalance',
         leave_balance_sick: 'SickLeaveBalance',
         leave_balance_earned: 'EarnedLeaveBalance',
         monthly_leave_entitlement: 'MonthlyLeaveEntitlement',
+        menstrual_leave_balance: 'MenstrualLeaveBalance',
+        optional_leave_balance: 'OptionalLeaveBalance',
         carry_forward_leave: 'CarryForwardLeave',
       };
       if (nextUpdates.contractor_name && String(nextUpdates.contractor_name).trim()) {
@@ -628,33 +648,99 @@ export const store = {
   },
 
   async reviewLeaveRequest(id, { status, reviewed_by, review_comment }) {
+    const LEAVE_BALANCE_COLUMN_MAP = {
+      'Casual Leave': 'CasualLeaveBalance',
+      'Sick Leave': 'SickLeaveBalance',
+      'Earned Leave': 'EarnedLeaveBalance',
+      'Menstrual Leave': 'MenstrualLeaveBalance',
+      'Optional Leave': 'OptionalLeaveBalance',
+      'Paid Leave': 'MonthlyLeaveEntitlement',
+    };
+
+    const isUnlimitedLeaveType = (t) => t === 'LOP - Loss of Pay' || t === 'Unpaid Leave';
+
     await withTransaction(async (conn) => {
       const [existingRows] = await conn.query(
-        'SELECT Id, UserId, LeaveType, TotalDays, Status FROM leave_requests WHERE Id = ?',
+        'SELECT Id, UserId, LeaveType, TotalDays, Status FROM leave_requests WHERE Id = ? FOR UPDATE',
         [Number(id)]
       );
       const prev = existingRows[0];
       if (!prev) throw Object.assign(new Error('Leave request not found'), { statusCode: 404 });
 
+      const [allocRows] = await conn.query(
+        'SELECT LeaveType, AllocatedDays FROM leave_type_allocations WHERE LeaveRequestId = ?',
+        [Number(id)]
+      );
+      const allocations =
+        allocRows.length > 0
+          ? allocRows.map((a) => ({ leave_type: a.LeaveType, days: Number(a.AllocatedDays) }))
+          : [{ leave_type: prev.LeaveType, days: Number(prev.TotalDays) }];
+
+      if (prev.Status !== 'Approved' && status === 'Approved') {
+        const [userRows] = await conn.query(
+          `SELECT Id, CasualLeaveBalance, SickLeaveBalance, EarnedLeaveBalance,
+                  MenstrualLeaveBalance, OptionalLeaveBalance, MonthlyLeaveEntitlement
+           FROM users WHERE Id = ? FOR UPDATE`,
+          [Number(prev.UserId)]
+        );
+        const u = userRows[0];
+        if (!u) throw Object.assign(new Error('Employee record not found'), { statusCode: 404 });
+
+        // Aggregate deductions per leave type column
+        const deductions = new Map();
+        for (const alloc of allocations) {
+          if (isUnlimitedLeaveType(alloc.leave_type)) continue;
+          const col = LEAVE_BALANCE_COLUMN_MAP[alloc.leave_type];
+          if (!col) continue;
+          deductions.set(alloc.leave_type, {
+            col,
+            days: Number(((deductions.get(alloc.leave_type)?.days || 0) + Number(alloc.days || 0)).toFixed(1)),
+          });
+        }
+
+        // Verify sufficient balance before deducting (prevents negative balances)
+        for (const [lt, info] of deductions.entries()) {
+          const currentVal = Number(u[info.col] ?? 0);
+          if (info.days > currentVal + 0.001) {
+            throw Object.assign(
+              new Error(
+                `Insufficient ${lt} balance. Available: ${currentVal} days. Requested: ${info.days} days.`
+              ),
+              { statusCode: 400 }
+            );
+          }
+        }
+
+        // Deduct approved days atomically
+        for (const info of deductions.values()) {
+          await conn.query(
+            `UPDATE users
+             SET ${info.col} = GREATEST(0, ${info.col} - ?)
+             WHERE Id = ?`,
+            [info.days, Number(prev.UserId)]
+          );
+        }
+      } else if (prev.Status === 'Approved' && status === 'Rejected') {
+        // Restore previously deducted balance exactly once if an approved leave is rejected/cancelled
+        const restores = new Map();
+        for (const alloc of allocations) {
+          if (isUnlimitedLeaveType(alloc.leave_type)) continue;
+          const col = LEAVE_BALANCE_COLUMN_MAP[alloc.leave_type];
+          if (!col) continue;
+          restores.set(col, Number(((restores.get(col) || 0) + Number(alloc.days || 0)).toFixed(1)));
+        }
+        for (const [col, days] of restores.entries()) {
+          await conn.query(
+            `UPDATE users SET ${col} = ${col} + ? WHERE Id = ?`,
+            [days, Number(prev.UserId)]
+          );
+        }
+      }
+
       await conn.query(
         'UPDATE leave_requests SET Status = ?, ApprovedBy = ?, ApprovedDate = UTC_TIMESTAMP(), ReviewComment = ? WHERE Id = ?',
         [status, Number(reviewed_by), review_comment || null, Number(id)]
       );
-
-      if (prev.Status !== 'Approved' && status === 'Approved' && prev.LeaveType !== 'Unpaid Leave') {
-        const balCol =
-          prev.LeaveType === 'Casual Leave'
-            ? 'CasualLeaveBalance'
-            : prev.LeaveType === 'Sick Leave'
-            ? 'SickLeaveBalance'
-            : 'EarnedLeaveBalance';
-        await conn.query(
-          `UPDATE users
-           SET ${balCol} = GREATEST(0, ${balCol} - ?)
-           WHERE Id = ?`,
-          [prev.TotalDays, prev.UserId]
-        );
-      }
     });
     const all = await this.getLeaveRequests();
     return all.find((r) => r.id === Number(id)) || null;

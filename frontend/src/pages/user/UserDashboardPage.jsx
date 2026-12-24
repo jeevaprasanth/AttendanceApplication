@@ -317,6 +317,11 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
       ? employee.assigned_projects.map((p) => p.project_name || p.project_code).join(', ')
       : employee.project_name || 'Not Assigned';
 
+  const assignedProjectForTable =
+    Array.isArray(employee.assigned_projects) && employee.assigned_projects.length > 0
+      ? employee.assigned_projects.map((p) => p.project_name || p.project_code).join(', ')
+      : employee.project_name || 'Unassigned';
+
   return (
     <div className="space-y-6 animate-page-enter">
       {/* Top Employee Header Banner */}
@@ -428,7 +433,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
               <h2 className="text-base font-semibold text-[#0F172A]">Personal Attendance Analytics</h2>
               <p className="text-xs text-[#64748B] mt-0.5">
                 {chartRange === 'monthly'
-                  ? 'Monthly status distribution'
+                  ? ''
                   : ''}
               </p>
             </div>
@@ -754,7 +759,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('user-reports')}
+              onClick={() => onNavigate('user-history', { view: 'reports', nonce: Date.now() })}
               className="btn-secondary text-xs px-3.5"
             >
               My Reports
@@ -784,6 +789,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
                   <th className="text-left">Date</th>
                   <th className="text-left">Punch In</th>
                   <th className="text-left">Punch Out</th>
+                  <th className="text-left">Assigned Project</th>
                   <th className="text-center">Working Hours</th>
                   <th className="text-right">Status</th>
                 </tr>
@@ -794,6 +800,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
                     <td className="font-semibold text-[#0F172A] tabular-nums">{r.attendance_date}</td>
                     <td className="font-medium tabular-nums">{r.punch_in_time || '—'}</td>
                     <td className="font-medium tabular-nums">{r.punch_out_time || '—'}</td>
+                    <td className="font-medium text-[#334155] dark:text-[#CBD5E1]">{assignedProjectForTable}</td>
                     <td className="text-center font-semibold tabular-nums">
                       {formatHoursMinutes(r.total_working_hours)}
                     </td>

@@ -11,10 +11,10 @@ function getSystemScheme() {
 export function ThemeProvider({ children }) {
   const [themeMode, setThemeModeState] = useState(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_KEY) || 'light';
-      return ['light', 'dark', 'system'].includes(saved) ? saved : 'light';
+      const saved = localStorage.getItem(STORAGE_KEY) || 'system';
+      return ['light', 'dark', 'system'].includes(saved) ? saved : 'system';
     } catch {
-      return 'light';
+      return 'system';
     }
   });
 
@@ -49,7 +49,7 @@ export function ThemeProvider({ children }) {
   }, [themeMode, resolvedScheme]);
 
   const setThemeMode = useCallback((nextMode) => {
-    const normalized = ['light', 'dark', 'system'].includes(nextMode) ? nextMode : 'light';
+    const normalized = ['light', 'dark', 'system'].includes(nextMode) ? nextMode : 'system';
     document.documentElement.classList.add('theme-transitioning');
     setThemeModeState(normalized);
     window.setTimeout(() => {
