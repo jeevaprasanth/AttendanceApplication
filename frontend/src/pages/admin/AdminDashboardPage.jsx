@@ -101,10 +101,28 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
   useSearchDeepLink(navContext);
 
   useEffect(() => {
-    apiRequest('/dashboard/admin')
-      .then(setData)
-      .catch(console.error)
-      .finally(() => setLoading(false));
+    const fetchDash = () =>
+      apiRequest('/dashboard/admin')
+        .then(setData)
+        .catch(console.error)
+        .finally(() => setLoading(false));
+
+    fetchDash();
+
+    let timer = null;
+    const onDataChanged = (e) => {
+      const scope = e.detail?.scope;
+      if (!['attendance', 'leaves', 'users', 'projects', 'reconnect'].includes(scope)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        apiRequest('/dashboard/admin').then(setData).catch(() => {});
+      }, 350);
+    };
+    window.addEventListener('attendflow:data-changed', onDataChanged);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('attendflow:data-changed', onDataChanged);
+    };
   }, []);
 
   if (loading || !data) {
@@ -143,11 +161,12 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
       ? data.recentAttendance
       : data.todayAttendance) || [];
 
-  const monthlyPct = Math.min(100, Math.max(0, Math.round(s.monthlyAttendancePct || 0)));
+  const monthlyPct = Number(Number(s.monthlyAttendancePct || 0).toFixed(2));
   const radialData = [
-    { name: 'Attendance', value: monthlyPct },
+    { name: 'Attendance', value: Math.max(0, monthlyPct) },
     { name: 'Remaining', value: Math.max(0, 100 - monthlyPct) },
   ];
+  const maxProjectMembers = Math.max(1, ...projectStats.map((p) => Number(p.members || 0)));
 
   const kpiCards = [
     {
@@ -323,7 +342,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
                     type="monotone"
                     dataKey="present"
                     name="Present"
-                    stroke={chartPalette.blue}
+                    stroke={chartPalette.green}
                     strokeWidth={2.2}
                     fillOpacity={1}
                     fill="url(#adminPresentGrad)"
@@ -333,7 +352,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
                     dataKey="absent"
                     name="Absent"
                     stroke={chartPalette.red}
-                    strokeWidth={1.8}
+                    strokeWidth={2}
                     fillOpacity={0}
                   />
                 </AreaChart>
@@ -350,28 +369,11 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
              
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <div className="px-2.5 py-1 rounded-[10px] bg-[#F8FAFC] border border-[#E2E8F0] text-xs font-semibold text-[#0F172A] tabular-nums">
-                {monthlyPct}% Rate · {Number(s.monthlyHours || 0).toFixed(1)}h
+              <div className="px-2.5 py-1 rounded-[10px] bg-[#F8FAFC] dark:bg-[#1C2B45] border border-[#E2E8F0] dark:border-[#304363] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
+                {data.currentMonth || String(data.activeDate || '').slice(0, 7)} · {monthlyPct}% Rate
               </div>
-              <div className="w-9 h-9 relative shrink-0 hidden sm:block">
-                <ChartContainer className="h-9">
-                  <PieChart>
-                    <Pie
-                      data={radialData}
-                      dataKey="value"
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={11}
-                      outerRadius={16}
-                      startAngle={90}
-                      endAngle={-270}
-                      stroke="none"
-                    >
-                      <Cell fill={chartPalette.blue} />
-                      <Cell fill={chartPalette.track} />
-                    </Pie>
-                  </PieChart>
-                </ChartContainer>
+              <div className="px-2.5 py-1 rounded-[10px] bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-800/40 text-xs font-semibold text-[#2563EB] dark:text-[#93C5FD] tabular-nums">
+                {Number(s.monthlyHours || 0).toFixed(1)} hrs
               </div>
             </div>
           </div>
@@ -400,9 +402,9 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
                   />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px', color: chartPalette.axis }} />
-                  <Bar dataKey="present" name="Present" stackId="a" fill={chartPalette.blue} barSize={20} />
-                  <Bar dataKey="onLeave" name="On Leave" stackId="a" fill={chartPalette.green} barSize={20} />
-                  <Bar dataKey="absent" name="Absent" stackId="a" fill={chartPalette.red} barSize={20} radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="present" name="Present" stackId="a" fill={chartPalette.green} barSize={22} />
+                  <Bar dataKey="onLeave" name="On Leave" stackId="a" fill={chartPalette.blue} barSize={22} />
+                  <Bar dataKey="absent" name="Absent" stackId="a" fill={chartPalette.red} barSize={22} radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ChartContainer>
             )}
@@ -415,16 +417,16 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
         {/* Chart 3: Attendance Breakdown Donut */}
         <div data-search-section="attendance-breakdown" className="lg:col-span-4 app-card p-5 sm:p-6 flex flex-col min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-semibold text-[#0F172A]">Attendance Breakdown</h3>
-              
+              <p className="text-[11px] text-[#64748B] mt-0.5">{data.activeDate} · {totalStatusCount} applicable staff</p>
             </div>
             <div className="w-9 h-9 icon-3d-badge bg-blue-50 border border-blue-200/70 text-[#2563EB] flex items-center justify-center shrink-0">
               <PieChartIcon className="w-4 h-4" />
             </div>
           </div>
 
-          {statusBreakdown.length === 0 ? (
+          {totalStatusCount === 0 ? (
             <div className="flex-1 flex items-center justify-center min-h-[220px]">
               <EmptyState message="No Data Available" compact />
             </div>
@@ -433,28 +435,36 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
               <ChartContainer className="h-44">
                 <PieChart>
                   <Pie
-                    data={statusBreakdown}
+                    data={statusBreakdown.filter((item) => Number(item.value || 0) > 0)}
                     dataKey="value"
                     nameKey="name"
                     cx="50%"
                     cy="50%"
-                    innerRadius={42}
-                    outerRadius={66}
+                    innerRadius={44}
+                    outerRadius={68}
                     paddingAngle={3}
                   >
-                    {statusBreakdown.map((entry) => (
-                      <Cell
-                        key={entry.name}
-                        fill={activeStatusColors[entry.name] || chartPalette.blue}
-                      />
-                    ))}
+                    {statusBreakdown
+                      .filter((item) => Number(item.value || 0) > 0)
+                      .map((entry) => (
+                        <Cell
+                          key={entry.name}
+                          fill={activeStatusColors[entry.name] || chartPalette.blue}
+                        />
+                      ))}
                   </Pie>
-                  <Tooltip contentStyle={tooltipStyle} />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    formatter={(val, name, entry) => [
+                      `${val} (${entry?.payload?.pct ?? 0}%)`,
+                      name,
+                    ]}
+                  />
                 </PieChart>
               </ChartContainer>
 
               <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#E2E8F0]">
-                {statusBreakdown.slice(0, 3).map((item) => (
+                {statusBreakdown.map((item) => (
                   <div key={item.name} className="text-center min-w-0">
                     <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#64748B] truncate max-w-full">
                       <span
@@ -466,7 +476,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
                     <div className="text-sm font-bold text-[#0F172A] mt-0.5 tabular-nums">
                       {item.value}
                       <span className="text-[10px] font-normal text-[#64748B] ml-1">
-                        ({totalStatusCount ? Math.round((item.value / totalStatusCount) * 100) : 0}%)
+                        ({item.pct !== undefined ? item.pct : totalStatusCount ? Number(((item.value / totalStatusCount) * 100).toFixed(2)) : 0}%)
                       </span>
                     </div>
                   </div>
@@ -476,12 +486,12 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
           )}
         </div>
 
-        {/* Chart 4: Department Attendance */}
+        {/* Chart 4: Department Attendance — Horizontal Stacked Bar Chart */}
         <div className="lg:col-span-4 app-card p-5 sm:p-6 flex flex-col min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-semibold text-[#0F172A]">Department Attendance</h3>
-             
+              <p className="text-[11px] text-[#64748B] mt-0.5">{data.activeDate} · Present / Absent / On Leave</p>
             </div>
             <div className="w-9 h-9 icon-3d-badge bg-blue-50 border border-blue-200/70 text-[#2563EB] flex items-center justify-center shrink-0">
               <Building2 className="w-4 h-4" />
@@ -493,44 +503,46 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
               <EmptyState message="No Data Available" compact />
             </div>
           ) : (
-            <div className="flex-1 flex flex-col justify-between gap-4">
-              <ChartContainer className="h-40">
+            <div className="flex-1 flex flex-col justify-between gap-3">
+              <ChartContainer className="h-44">
                 <BarChart
-                  data={departmentStats.slice(0, 5)}
-                  margin={{ top: 6, right: 8, left: -20, bottom: 0 }}
+                  layout="vertical"
+                  data={departmentStats.slice(0, 6)}
+                  margin={{ top: 4, right: 12, left: 4, bottom: 0 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke={chartPalette.grid} vertical={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartPalette.grid} horizontal={false} />
                   <XAxis
-                    dataKey="department"
+                    type="number"
+                    allowDecimals={false}
                     tick={{ fontSize: 10, fill: chartPalette.axis }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
-                    domain={[0, 100]}
+                    type="category"
+                    dataKey="department"
+                    width={92}
                     tick={{ fontSize: 10, fill: chartPalette.axis }}
                     axisLine={false}
                     tickLine={false}
+                    tickFormatter={(v) => (String(v).length > 14 ? `${String(v).slice(0, 13)}…` : v)}
                   />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(v) => [`${v}%`, 'Attendance']}
-                  />
-                  <Bar dataKey="attendancePct" name="Attendance %" radius={[6, 6, 0, 0]} barSize={22}>
-                    {departmentStats.slice(0, 5).map((_, idx) => (
-                      <Cell key={idx} fill={activeBarTrackColors[idx % activeBarTrackColors.length]} />
-                    ))}
-                  </Bar>
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend wrapperStyle={{ fontSize: '11px', color: chartPalette.axis }} />
+                  <Bar dataKey="present" name="Present" stackId="dept" fill={chartPalette.green} barSize={14} />
+                  <Bar dataKey="onLeave" name="On Leave" stackId="dept" fill={chartPalette.blue} barSize={14} />
+                  <Bar dataKey="absent" name="Absent" stackId="dept" fill={chartPalette.red} barSize={14} radius={[0, 4, 4, 0]} />
                 </BarChart>
               </ChartContainer>
 
-              <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
-                {departmentStats.slice(0, 3).map((dept) => (
-                  <div key={dept.department} className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-[#0F172A] truncate pr-2">
-                      {dept.department} <span className="text-[#64748B]">({dept.employees} staff)</span>
+              <div className="space-y-1.5 pt-2 border-t border-[#E2E8F0] max-h-28 overflow-y-auto">
+                {departmentStats.map((dept) => (
+                  <div key={dept.department} className="flex items-center justify-between text-xs gap-2">
+                    <span className="font-medium text-[#0F172A] truncate">
+                      {dept.department}{' '}
+                      <span className="text-[#64748B]">({dept.employees} staff)</span>
                     </span>
-                    <span className="font-bold text-[#2563EB] tabular-nums shrink-0">
+                    <span className="font-bold text-[#10B981] tabular-nums shrink-0">
                       {dept.attendancePct}%
                     </span>
                   </div>
@@ -540,14 +552,14 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
           )}
         </div>
 
-        {/* Chart 5: Project-wise Allocation & Attendance */}
+        {/* Chart 5: Project-wise Staffing — Modern Horizontal Progress Bars (Blue/Teal) */}
         <div className="lg:col-span-4 app-card p-5 sm:p-6 flex flex-col min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-semibold text-[#0F172A]">Project-wise Staffing</h3>
-              
+              <p className="text-[11px] text-[#64748B] mt-0.5">Unique assigned employees per project</p>
             </div>
-            <div className="w-9 h-9 icon-3d-badge bg-violet-50 border border-violet-200/70 text-violet-600 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 icon-3d-badge bg-teal-50 border border-teal-200/70 text-teal-600 flex items-center justify-center shrink-0">
               <Briefcase className="w-4 h-4" />
             </div>
           </div>
@@ -557,45 +569,40 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
               <EmptyState message="No Data Available" compact />
             </div>
           ) : (
-            <div className="flex-1 flex flex-col justify-between gap-4">
-              <ChartContainer className="h-40">
-                <BarChart
-                  data={projectStats.slice(0, 5)}
-                  margin={{ top: 6, right: 8, left: -20, bottom: 0 }}
-                >
-                  <CartesianGrid strokeDasharray="3 3" stroke={chartPalette.grid} vertical={false} />
-                  <XAxis
-                    dataKey="name"
-                    tick={{ fontSize: 10, fill: chartPalette.axis }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <YAxis
-                    allowDecimals={false}
-                    tick={{ fontSize: 10, fill: chartPalette.axis }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    contentStyle={tooltipStyle}
-                    formatter={(v, _, entry) => [`${v} member(s)`, entry?.payload?.fullName || 'Project']}
-                  />
-                  <Bar dataKey="members" name="Members" fill={chartPalette.purple} radius={[6, 6, 0, 0]} barSize={22} />
-                </BarChart>
-              </ChartContainer>
-
-              <div className="space-y-2 pt-2 border-t border-[#E2E8F0]">
-                {projectStats.slice(0, 3).map((proj) => (
-                  <div key={proj.name} className="flex items-center justify-between text-xs gap-2">
-                    <span className="font-medium text-[#0F172A] truncate">
-                      <span className="font-bold text-[#2563EB]">{proj.name}</span> · {proj.fullName}
-                    </span>
-                    <span className="font-semibold text-[#64748B] tabular-nums shrink-0">
-                      {proj.members} staff
-                    </span>
+            <div className="flex-1 flex flex-col justify-start gap-3 overflow-y-auto max-h-72 pr-1">
+              {projectStats.map((proj, idx) => {
+                const widthPct = maxProjectMembers > 0 ? Math.max(4, Math.round((Number(proj.members || 0) / maxProjectMembers) * 100)) : 0;
+                const barGradient =
+                  idx % 2 === 0
+                    ? 'linear-gradient(90deg, #2563EB, #0EA5E9)'
+                    : 'linear-gradient(90deg, #0D9488, #06B6D4)';
+                return (
+                  <div key={`${proj.id || proj.name}-${idx}`} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] dark:text-[#93C5FD] text-[10px] font-bold shrink-0">
+                          {proj.name}
+                        </span>
+                        <span className="font-medium text-[#0F172A] truncate" title={proj.fullName}>
+                          {proj.fullName}
+                        </span>
+                      </div>
+                      <span className="font-bold text-teal-700 dark:text-teal-300 tabular-nums shrink-0">
+                        {proj.members} staff
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-[#1E2E4A] overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Number(proj.members || 0) === 0 ? 0 : widthPct}%`,
+                          background: barGradient,
+                        }}
+                      />
+                    </div>
                   </div>
-                ))}
-              </div>
+                );
+              })}
             </div>
           )}
         </div>

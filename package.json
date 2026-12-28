@@ -1,6 +1,6 @@
 {
   "name": "attendflow-enterprise",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "description": "AttendFlow - Enterprise Desktop Attendance Management Application",
   "author": "AttendFlow",
   "main": "electron/main.cjs",

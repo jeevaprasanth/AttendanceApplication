@@ -36,16 +36,14 @@ export function PageTransition({ pageKey, children, className }) {
   return (
     <motion.div
       key={pageKey}
-      initial={{ opacity: 0, y: 8 }}
+      initial={{ opacity: 0 }}
       animate={{
         opacity: 1,
-        y: 0,
-        transition: { duration: 1.6, ease: EASE_PREMIUM },
+        transition: { duration: 0.25, ease: EASE_PREMIUM },
       }}
       exit={{
         opacity: 0,
-        y: -6,
-        transition: { duration: 0.4, ease: EASE_PREMIUM },
+        transition: { duration: 0.15, ease: EASE_PREMIUM },
       }}
       className={clsx('w-full min-w-0', className)}
     >

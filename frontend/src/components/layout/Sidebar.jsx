@@ -30,10 +30,13 @@ import {
   ShieldCheck,
   DatabaseBackup,
   History,
+  Network,
+  MessageSquare,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useConfirm } from '../../context/ConfirmContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
+import { useCommunication } from '../../context/CommunicationContext.jsx';
 import UserAvatar from '../common/UserAvatar.jsx';
 
 export const USER_SETTINGS_MENU = [
@@ -65,10 +68,12 @@ export const ADMIN_NAV_GROUPS = [
     groupKey: 'group.operations',
     items: [
       { id: 'admin-users', label: 'User Management', labelKey: 'nav.users', icon: Users },
+      { id: 'admin-org-tree', label: 'Organization Tree', labelKey: 'nav.orgTree', icon: Network },
       { id: 'admin-projects', label: 'Project Management', labelKey: 'nav.projects', icon: FolderKanban },
       { id: 'admin-attendance', label: 'Attendance', labelKey: 'nav.attendance', icon: CalendarCheck2 },
       { id: 'calendar', label: 'Calendar', labelKey: 'nav.calendar', icon: Calendar },
       { id: 'admin-leaves', label: 'Leave Management', labelKey: 'nav.leaves', icon: FileText },
+      { id: 'communication', label: 'Communication', labelKey: 'nav.communication', icon: MessageSquare },
     ],
   },
   {
@@ -96,6 +101,7 @@ export const USER_NAV_GROUPS = [
       { id: 'user-history', label: 'My Attendance', labelKey: 'nav.myAttendance', icon: CalendarCheck2 },
       { id: 'calendar', label: 'Calendar', labelKey: 'nav.calendar', icon: Calendar },
       { id: 'user-leaves', label: 'My Leave', labelKey: 'nav.myLeave', icon: FileText },
+      { id: 'communication', label: 'Communication', labelKey: 'nav.communication', icon: MessageSquare },
     ],
   },
   {
@@ -153,6 +159,8 @@ export default function Sidebar({
   const { user, isAdmin, logout } = useAuth();
   const { confirm } = useConfirm();
   const settingsCtx = useSettings();
+  const commCtx = useCommunication();
+  const unreadCount = Number(commCtx?.totalUnread || 0);
   const t = settingsCtx?.t || ((_k, f) => f);
   const navGroups = isAdmin ? ADMIN_NAV_GROUPS : USER_NAV_GROUPS;
   const settingsMenu = isAdmin ? ADMIN_SETTINGS_MENU : USER_SETTINGS_MENU;
@@ -380,6 +388,15 @@ export default function Sidebar({
                     <span className={`truncate flex-1 text-left ${collapsed ? 'md:hidden' : ''}`}>
                       {label}
                     </span>
+                    {item.id === 'communication' && unreadCount > 0 && (
+                      <span
+                        className={`shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm ${
+                          collapsed ? 'md:absolute md:top-1 md:right-1 md:min-w-[16px] md:h-4 md:px-1 md:text-[9px]' : ''
+                        }`}
+                      >
+                        {unreadCount > 99 ? '99+' : unreadCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}

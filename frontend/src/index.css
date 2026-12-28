@@ -1397,3 +1397,41 @@ html[data-reduce-motion='true'] *::after {
   width: 0;
   height: 0;
 }
+
+/* ==========================================================================
+   Application-Wide Responsive Layout Refinements (NO global scale/zoom!)
+   Targets: 1920x1080, 1600x900, 1366x768, 1280x720, 1024x768 & 100/125/150% DPI
+   ========================================================================== */
+main,
+main > * {
+  min-width: 0;
+}
+
+main h1 {
+  font-size: clamp(1.125rem, 0.98rem + 0.55vw, 1.5rem);
+  line-height: 1.25;
+}
+
+@media (max-width: 1366px) {
+  .app-card {
+    border-radius: 14px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .app-card {
+    padding: clamp(0.875rem, 1.2vw, 1.25rem);
+  }
+}
+
+@media (max-width: 1024px) {
+  .saas-input {
+    font-size: 0.8125rem;
+  }
+}
+
+/* Native <dialog> elements never overflow the viewport (do NOT constrain [role="dialog"] backdrops!) */
+dialog {
+  max-width: min(96vw, 1200px);
+  max-height: min(94dvh, 96vh);
+}

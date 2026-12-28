@@ -14,8 +14,8 @@ import {
   UserCheck,
 } from 'lucide-react';
 import {
-  BarChart,
-  Bar,
+  AreaChart,
+  Area,
   PieChart,
   Pie,
   Cell,
@@ -89,7 +89,12 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
   const [justPunchedOut, setJustPunchedOut] = useState(false);
   const [punchModalOpen, setPunchModalOpen] = useState(false);
   const [punchModalError, setPunchModalError] = useState('');
-  const [chartRange, setChartRange] = useState('shifts');
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const selectedMonthRef = useRef(selectedMonth);
+  selectedMonthRef.current = selectedMonth;
 
   useSearchDeepLink(navContext);
 
@@ -104,8 +109,10 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
     }
   };
 
-  const loadDashboard = async () => {
-    const dashRes = await apiRequest('/dashboard/user');
+  const loadDashboard = async (monthOverride) => {
+    const monthParam = monthOverride || selectedMonthRef.current;
+    const qs = monthParam ? `?month=${encodeURIComponent(monthParam)}` : '';
+    const dashRes = await apiRequest(`/dashboard/user${qs}`);
     syncServerClock(dashRes?.serverTimestamp);
     setData(dashRes);
   };
@@ -125,8 +132,23 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
   };
 
   useEffect(() => {
-    loadDashboard().catch((err) => showToast(err.message || 'Failed to load dashboard', 'error'));
-  }, []);
+    loadDashboard(selectedMonth).catch((err) => showToast(err.message || 'Failed to load dashboard', 'error'));
+
+    let timer = null;
+    const onDataChanged = (e) => {
+      const scope = e.detail?.scope;
+      if (!['attendance', 'leaves', 'projects', 'reconnect'].includes(scope)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadDashboard(selectedMonthRef.current).catch(() => {});
+      }, 350);
+    };
+    window.addEventListener('attendflow:data-changed', onDataChanged);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('attendflow:data-changed', onDataChanged);
+    };
+  }, [selectedMonth]);
 
   const handlePunchIn = async () => {
     if (busyAction) return;
@@ -242,9 +264,15 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
 
   const displayName = employee.full_name || employee.employee_name || 'Employee';
 
-  const shiftTrend = charts.trend || [];
-  const monthlyTrend = charts.monthlyTrend || [];
+  const personalMonthTrend = charts.personalMonthTrend || [];
   const statusBreakdown = charts.statusBreakdown || [];
+  const totalApplicableDays = Number(charts.totalApplicableDays ?? statusBreakdown.reduce((acc, item) => acc + Number(item.value || 0), 0));
+  const activeMonthLabel = (() => {
+    const m = charts.selectedMonth || selectedMonth;
+    const [yy, mm] = String(m || '').split('-').map(Number);
+    if (!yy || !mm) return m;
+    return new Date(yy, mm - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  })();
 
   const monthlyPct = Math.min(100, Math.max(0, Math.round(stats.monthlyAttendancePct || 0)));
   const radialData = [
@@ -305,7 +333,6 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
     Absent: chartPalette.red,
   };
 
-  const totalStatusCount = statusBreakdown.reduce((acc, item) => acc + Number(item.value || 0), 0);
   const leaveBars = [
     { label: 'Casual Leave', value: Number(leaveBalance.casual || 0), max: 12, color: chartPalette.blue },
     { label: 'Sick Leave', value: Number(leaveBalance.sick || 0), max: 10, color: chartPalette.green },
@@ -429,78 +456,90 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 sm:gap-6 items-stretch">
         <div data-search-section="personal-analytics" className="xl:col-span-8 app-card p-5 sm:p-6 flex flex-col min-w-0">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-            <div>
+            <div className="min-w-0">
               <h2 className="text-base font-semibold text-[#0F172A]">Personal Attendance Analytics</h2>
               <p className="text-xs text-[#64748B] mt-0.5">
-                {chartRange === 'monthly'
-                  ? ''
-                  : ''}
+                {activeMonthLabel} · Daily Present &amp; Absent trend ({totalApplicableDays} applicable working day{totalApplicableDays === 1 ? '' : 's'})
               </p>
             </div>
-            <div className="inline-flex items-center rounded-[10px] border border-[#E2E8F0] p-1 bg-[#F8FAFC] self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setChartRange('shifts')}
-                className={`px-3 py-1 rounded-[7px] text-xs font-semibold transition-colors cursor-pointer ${
-                  chartRange === 'shifts'
-                    ? 'bg-[#2563EB] text-white shadow-xs'
-                    : 'text-[#64748B] hover:text-[#0F172A]'
-                }`}
-              >
-                Shifts
-              </button>
-              <button
-                type="button"
-                onClick={() => setChartRange('monthly')}
-                className={`px-3 py-1 rounded-[7px] text-xs font-semibold transition-colors cursor-pointer ${
-                  chartRange === 'monthly'
-                    ? 'bg-[#2563EB] text-white shadow-xs'
-                    : 'text-[#64748B] hover:text-[#0F172A]'
-                }`}
-              >
-                Monthly
-              </button>
+            <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+              <input
+                type="month"
+                value={selectedMonth}
+                onChange={(e) => {
+                  if (e.target.value) setSelectedMonth(e.target.value);
+                }}
+                aria-label="Select month for Personal Attendance Analytics and Status Breakdown"
+                className="saas-input h-9 px-3 text-xs font-semibold w-[160px]"
+              />
             </div>
           </div>
 
           <div className="h-64 sm:h-72 flex-1 flex flex-col justify-center min-w-0">
-            {chartRange === 'monthly' ? (
-              monthlyTrend.length === 0 ? (
-                <EmptyState
-                  message="No Data Available"
-                  subtext="Your monthly personal summary will appear once punches are recorded."
-                />
-              ) : (
-                <ChartContainer className="h-64 sm:h-72">
-                  <BarChart data={monthlyTrend} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke={chartPalette.grid} vertical={false} />
-                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: chartPalette.axis }} axisLine={false} tickLine={false} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: chartPalette.axis }} axisLine={false} tickLine={false} />
-                    <Tooltip contentStyle={tooltipStyle} />
-                    <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px', color: chartPalette.axis }} />
-                    <Bar dataKey="present" name="Present" stackId="a" fill={chartPalette.blue} barSize={20} />
-                    <Bar dataKey="onLeave" name="On Leave" stackId="a" fill={chartPalette.green} barSize={20} />
-                    <Bar dataKey="absent" name="Absent" stackId="a" fill={chartPalette.red} barSize={20} radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ChartContainer>
-              )
-            ) : shiftTrend.length === 0 ? (
+            {personalMonthTrend.length === 0 ? (
               <EmptyState
                 message="No Data Available"
-                subtext="Punch in to view your personal shift working hours chart."
+                subtext={`No completed working-day records exist yet for ${activeMonthLabel}.`}
               />
             ) : (
               <ChartContainer className="h-64 sm:h-72">
-                <BarChart data={shiftTrend} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                <AreaChart data={personalMonthTrend} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="userPresentGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor={chartPalette.blue} stopOpacity={isDark ? 0.3 : 0.22} />
+                      <stop offset="95%" stopColor={chartPalette.blue} stopOpacity={0} />
+                    </linearGradient>
+                  </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke={chartPalette.grid} vertical={false} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: chartPalette.axis }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 11, fill: chartPalette.axis }} axisLine={false} tickLine={false} />
+                  <XAxis
+                    dataKey="date"
+                    tick={{ fontSize: 11, fill: chartPalette.axis }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    domain={[0, 1]}
+                    ticks={[0, 1]}
+                    tick={{ fontSize: 11, fill: chartPalette.axis }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
                   <Tooltip
                     contentStyle={tooltipStyle}
-                    formatter={(v) => [`${Number(v).toFixed(2)} hrs`, 'Worked Hours']}
+                    content={({ active, payload }) => {
+                      if (!active || !payload?.length) return null;
+                      const row = payload[0]?.payload;
+                      if (!row) return null;
+                      return (
+                        <div style={tooltipStyle} className="p-2.5 space-y-1 text-xs shadow-lg">
+                          <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC]">{row.date}</div>
+                          <div className="text-[#2563EB] font-semibold">Present: {row.present}</div>
+                          <div className="text-[#EF4444] font-semibold">Absent: {row.absent}</div>
+                          <div className="text-[#0EA5E9] font-semibold">On Leave: {row.onLeave}</div>
+                        </div>
+                      );
+                    }}
                   />
-                  <Bar dataKey="hours" name="Hours Worked" fill={chartPalette.blue} radius={[6, 6, 0, 0]} barSize={24} />
-                </BarChart>
+                  <Legend wrapperStyle={{ fontSize: '12px', paddingTop: '10px', color: chartPalette.axis }} />
+                  <Area
+                    type="monotone"
+                    dataKey="present"
+                    name="Present"
+                    stroke={chartPalette.blue}
+                    strokeWidth={2.2}
+                    fillOpacity={1}
+                    fill="url(#userPresentGrad)"
+                  />
+                  <Area
+                    type="monotone"
+                    dataKey="absent"
+                    name="Absent"
+                    stroke={chartPalette.red}
+                    strokeWidth={1.8}
+                    fillOpacity={0}
+                  />
+                </AreaChart>
               </ChartContainer>
             )}
           </div>
@@ -573,25 +612,27 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-stretch">
         <div className="lg:col-span-4 app-card p-5 sm:p-6 flex flex-col min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-semibold text-[#0F172A]">My Status Breakdown</h3>
-              
+              <p className="text-[11px] text-[#64748B] mt-0.5">
+                {activeMonthLabel} · {totalApplicableDays} applicable day{totalApplicableDays === 1 ? '' : 's'}
+              </p>
             </div>
             <div className="w-9 h-9 icon-3d-badge bg-blue-50 border border-blue-200/70 text-[#2563EB] flex items-center justify-center shrink-0">
               <PieChartIcon className="w-4 h-4" />
             </div>
           </div>
 
-          {statusBreakdown.length === 0 ? (
+          {totalApplicableDays === 0 ? (
             <div className="flex-1 flex items-center justify-center min-h-[220px]">
-              <EmptyState message="No Data Available" compact />
+              <EmptyState message="No Data Available" subtext={`No applicable days recorded for ${activeMonthLabel}.`} compact />
             </div>
           ) : (
             <div className="flex-1 flex flex-col justify-between">
               <ChartContainer className="h-44">
                 <PieChart>
                   <Pie
-                    data={statusBreakdown}
+                    data={statusBreakdown.filter((item) => Number(item.value || 0) > 0)}
                     dataKey="value"
                     nameKey="name"
                     cx="50%"
@@ -600,19 +641,27 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
                     outerRadius={66}
                     paddingAngle={3}
                   >
-                    {statusBreakdown.map((entry) => (
-                      <Cell
-                        key={entry.name}
-                        fill={activeStatusColors[entry.name] || chartPalette.blue}
-                      />
-                    ))}
+                    {statusBreakdown
+                      .filter((item) => Number(item.value || 0) > 0)
+                      .map((entry) => (
+                        <Cell
+                          key={entry.name}
+                          fill={activeStatusColors[entry.name] || chartPalette.blue}
+                        />
+                      ))}
                   </Pie>
-                  <Tooltip contentStyle={tooltipStyle} />
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    formatter={(val, name, entry) => [
+                      `${val} day(s) (${entry?.payload?.pct ?? 0}%)`,
+                      name,
+                    ]}
+                  />
                 </PieChart>
               </ChartContainer>
 
               <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#E2E8F0]">
-                {statusBreakdown.slice(0, 3).map((item) => (
+                {statusBreakdown.map((item) => (
                   <div key={item.name} className="text-center min-w-0">
                     <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#64748B] truncate max-w-full">
                       <span
@@ -624,7 +673,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
                     <div className="text-sm font-bold text-[#0F172A] mt-0.5 tabular-nums">
                       {item.value}
                       <span className="text-[10px] font-normal text-[#64748B] ml-1">
-                        ({totalStatusCount ? Math.round((item.value / totalStatusCount) * 100) : 0}%)
+                        ({item.pct !== undefined ? item.pct : totalApplicableDays ? Number(((item.value / totalApplicableDays) * 100).toFixed(2)) : 0}%)
                       </span>
                     </div>
                   </div>

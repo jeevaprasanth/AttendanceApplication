@@ -1,6 +1,7 @@
 import express from 'express';
 import { store } from '../db/dataStore.js';
 import { requireAuth, requirePasswordChanged } from '../middleware/auth.js';
+import { emitAppSync } from '../socket/communicationSocket.js';
 import {
   isAttendedStatus,
   normalizeAttendanceStatus,
@@ -261,6 +262,7 @@ router.post('/punch-in', requireAuth, requirePasswordChanged, async (req, res) =
     }
 
     rememberPunchResult(cacheKey, record);
+    emitAppSync({ scope: 'attendance', userIds: [req.user.id] });
     res.status(201).json({ record, serverTimestamp: Date.now() });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -324,6 +326,7 @@ router.post('/punch-out', requireAuth, requirePasswordChanged, async (req, res) 
     });
 
     rememberPunchResult(cacheKey, record);
+    emitAppSync({ scope: 'attendance', userIds: [req.user.id] });
     res.json({ record, serverTimestamp: Date.now() });
   } catch (err) {
     res.status(err?.statusCode || 500).json({ error: err.message });

@@ -2,6 +2,7 @@ import express from 'express';
 import { getPool, withTransaction } from '../config/db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { recordAuditLog } from './settingsRoutes.js';
+import { emitAppSync } from '../socket/communicationSocket.js';
 
 const router = express.Router();
 
@@ -62,10 +63,45 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
       [managerId, managerId, managerRow.EmployeeName]
     );
 
+    // Fetch dynamic project assignments for manager + all assigned employees (multi-project safe)
+    const allIds = [managerId, ...empRows.map((r) => Number(r.Id))];
+    const projectMap = new Map();
+    if (allIds.length > 0) {
+      const [projRows] = await getPool().query(
+        `SELECT DISTINCT u.Id AS user_id, p.ProjectName AS project_name
+         FROM users u
+         INNER JOIN projects p ON p.IsDeleted = 0
+         WHERE u.Id IN (?)
+           AND (
+             u.ProjectId = p.Id
+             OR EXISTS (
+               SELECT 1 FROM user_projects up
+               WHERE up.UserId = u.Id AND up.ProjectId = p.Id
+             )
+           )
+         ORDER BY p.ProjectName ASC`,
+        [allIds]
+      );
+      for (const pr of projRows) {
+        const uid = Number(pr.user_id);
+        const pname = String(pr.project_name || '').trim();
+        if (!pname) continue;
+        if (!projectMap.has(uid)) projectMap.set(uid, []);
+        if (!projectMap.get(uid).includes(pname)) projectMap.get(uid).push(pname);
+      }
+    }
+
+    const formatProjectDisplay = (uid) => {
+      const list = projectMap.get(Number(uid)) || [];
+      return list.length > 0 ? list.join(', ') : 'No Project Assigned';
+    };
+
     const assignedEmployees = empRows.map((r) => ({
       id: Number(r.Id),
       employee_name: r.EmployeeName,
       designation: r.Designation || 'Employee',
+      project_names: projectMap.get(Number(r.Id)) || [],
+      assigned_project_display: formatProjectDisplay(r.Id),
       profile_image_url: r.ProfileImageUrl || '',
     }));
     const validIds = new Set(assignedEmployees.map((e) => e.id));
@@ -125,6 +161,8 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
         id: Number(managerRow.Id),
         employee_name: managerRow.EmployeeName,
         designation: managerRow.Designation || 'Manager',
+        project_names: projectMap.get(managerId) || [],
+        assigned_project_display: formatProjectDisplay(managerId),
         profile_image_url: managerRow.ProfileImageUrl || '',
       },
       assigned_employees: assignedEmployees,
@@ -241,6 +279,7 @@ router.put('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
       summary: `Saved multi-level Organization Tree (${cleaned.length} employee node(s)).`,
     });
 
+    emitAppSync({ scope: 'org-tree' });
     res.json({
       ok: true,
       saved_nodes: cleaned,

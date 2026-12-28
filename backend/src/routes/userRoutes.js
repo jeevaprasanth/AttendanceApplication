@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import { store } from '../db/dataStore.js';
 import { requireAuth, requirePasswordChanged, requireRole } from '../middleware/auth.js';
 import { sanitizeUser } from '../services/authService.js';
+import { emitAppSync } from '../socket/communicationSocket.js';
 
 const router = express.Router();
 
@@ -120,6 +121,7 @@ router.post('/', requireAuth, requirePasswordChanged, requireRole('ADMIN'), asyn
       carry_forward_leave: Boolean(carry_forward_leave),
     });
 
+    emitAppSync({ scope: 'users', userIds: [created?.id] });
     res.status(201).json({ user: sanitizeUser(created) });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -172,6 +174,7 @@ router.patch('/:id', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
       await store.revokeAllUserSessions(req.params.id);
     }
 
+    emitAppSync({ scope: 'users', userIds: [updated?.id] });
     res.json({ user: sanitizeUser(updated) });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -194,6 +197,7 @@ router.patch('/:id/status', requireAuth, requirePasswordChanged, requireRole('AD
     if (user_status === 'Inactive') {
       await store.revokeAllUserSessions(req.params.id);
     }
+    emitAppSync({ scope: 'users', userIds: [updated?.id] });
     res.json({ user: sanitizeUser(updated) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -225,6 +229,7 @@ router.delete('/:id', requireAuth, requirePasswordChanged, requireRole('ADMIN'),
     }
     await store.deleteUser(req.params.id);
     await store.revokeAllUserSessions(req.params.id);
+    emitAppSync({ scope: 'users', userIds: [Number(req.params.id)] });
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

@@ -3,6 +3,7 @@ import { getPool, withTransaction } from '../config/db.js';
 import { store } from '../db/dataStore.js';
 import { requireAuth, requirePasswordChanged, requireRole } from '../middleware/auth.js';
 import { sanitizeUser } from '../services/authService.js';
+import { emitAppSync } from '../socket/communicationSocket.js';
 
 const router = express.Router();
 
@@ -253,6 +254,7 @@ router.post('/', requireAuth, requirePasswordChanged, async (req, res) => {
 
     const allLeaves = await store.getLeaveRequests({ userId: req.user.id });
     const fullCreated = allLeaves.find((l) => Number(l.id) === Number(createdLeave.id));
+    emitAppSync({ scope: 'leaves', userIds: [req.user.id] });
 
     res.status(201).json({
       leave: {
@@ -299,6 +301,7 @@ router.patch('/:id/review', requireAuth, requirePasswordChanged, requireRole('AD
       review_comment,
     });
     if (!updated) return res.status(404).json({ error: 'Leave request not found' });
+    emitAppSync({ scope: 'leaves', userIds: [updated.user_id] });
 
     res.json({ leave: updated });
   } catch (err) {

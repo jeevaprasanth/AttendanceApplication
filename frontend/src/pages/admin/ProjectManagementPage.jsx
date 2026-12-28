@@ -11,6 +11,8 @@ import {
   CheckCircle2,
   Clock3,
   Archive,
+  Users,
+  Loader2,
 } from 'lucide-react';
 import { apiRequest } from '../../utils/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -18,6 +20,7 @@ import { useConfirm } from '../../context/ConfirmContext.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import ModalDialog from '../../components/common/ModalDialog.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
+import UserAvatar from '../../components/common/UserAvatar.jsx';
 import { useSearchDeepLink } from '../../utils/useSearchDeepLink.js';
 
 const EMPTY_PRJ = {
@@ -37,6 +40,13 @@ export default function ProjectManagementPage({ navContext }) {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_PRJ);
   const [detailProject, setDetailProject] = useState(null);
+  const [assignedEmployees, setAssignedEmployees] = useState([]);
+  const [assignedTotal, setAssignedTotal] = useState(0);
+  const [assignedDepartments, setAssignedDepartments] = useState([]);
+  const [assignedLoading, setAssignedLoading] = useState(false);
+  const [assignedError, setAssignedError] = useState('');
+  const [empSearchQuery, setEmpSearchQuery] = useState('');
+  const [empDeptFilter, setEmpDeptFilter] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [error, setError] = useState('');
@@ -73,7 +83,79 @@ export default function ProjectManagementPage({ navContext }) {
 
   useEffect(() => {
     loadAll().catch((err) => showToast(err.message, 'error'));
+
+    let timer = null;
+    const onDataChanged = (e) => {
+      const scope = e.detail?.scope;
+      if (!['projects', 'users', 'reconnect'].includes(scope)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadAll().catch(() => {});
+      }, 350);
+    };
+    window.addEventListener('attendflow:data-changed', onDataChanged);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('attendflow:data-changed', onDataChanged);
+    };
   }, []);
+
+  useEffect(() => {
+    const projectId = detailProject?.id;
+    if (!projectId) {
+      setAssignedEmployees([]);
+      setAssignedTotal(0);
+      setAssignedDepartments([]);
+      setAssignedError('');
+      setEmpSearchQuery('');
+      setEmpDeptFilter('ALL');
+      return undefined;
+    }
+
+    let cancelled = false;
+    setAssignedLoading(true);
+    setAssignedError('');
+    setEmpSearchQuery('');
+    setEmpDeptFilter('ALL');
+
+    apiRequest(`/projects/${projectId}/employees`)
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.employees) ? res.employees : [];
+        setAssignedEmployees(list);
+        setAssignedTotal(Number(res?.total_assigned_employees ?? list.length));
+        setAssignedDepartments(Array.isArray(res?.departments) ? res.departments : []);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setAssignedEmployees([]);
+        setAssignedTotal(0);
+        setAssignedDepartments([]);
+        setAssignedError(err.message || 'Failed to load assigned employees.');
+      })
+      .finally(() => {
+        if (!cancelled) setAssignedLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [detailProject?.id]);
+
+  const filteredAssignedEmployees = useMemo(() => {
+    const q = empSearchQuery.trim().toLowerCase();
+    return assignedEmployees.filter((emp) => {
+      const matchDept = empDeptFilter === 'ALL' || (emp.department_name || '') === empDeptFilter;
+      if (!matchDept) return false;
+      if (!q) return true;
+      return (
+        (emp.employee_name || '').toLowerCase().includes(q) ||
+        (emp.ps_number || '').toLowerCase().includes(q) ||
+        (emp.designation || '').toLowerCase().includes(q) ||
+        (emp.department_name || '').toLowerCase().includes(q)
+      );
+    });
+  }, [assignedEmployees, empSearchQuery, empDeptFilter]);
 
   useEffect(() => {
     if (navContext?.projectId && projects.length > 0) {
@@ -163,7 +245,7 @@ export default function ProjectManagementPage({ navContext }) {
             <StatusBadge status={detailProject.project_status} />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-slate-100 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-slate-100 text-xs">
             <div className="app-subcard p-3.5">
               <div className="text-[#64748B]">Start Date</div>
               <div className="font-bold text-[#0F172A] text-sm mt-0.5">{detailProject.start_date}</div>
@@ -172,7 +254,124 @@ export default function ProjectManagementPage({ navContext }) {
               <div className="text-[#64748B]">End Date</div>
               <div className="font-bold text-[#0F172A] text-sm mt-0.5">{detailProject.end_date || 'Ongoing'}</div>
             </div>
+            <div className="app-subcard p-3.5 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[#64748B]">Total Assigned Employees</div>
+                <div className="font-bold text-[#2563EB] text-lg mt-0.5 tabular-nums">
+                  {assignedLoading ? '—' : assignedTotal}
+                </div>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-blue-50 text-[#2563EB] border border-blue-200/70 flex items-center justify-center shrink-0">
+                <Users className="w-5 h-5" />
+              </div>
+            </div>
           </div>
+        </div>
+
+        {/* Assigned Employees Section */}
+        <div className="app-card p-5 sm:p-6 space-y-4 min-w-0">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-base sm:text-lg font-bold text-[#0F172A] flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#2563EB]" />
+                <span>Assigned Employees</span>
+              </h2>
+              <p className="text-xs text-[#64748B] mt-0.5">
+                {detailProject.project_name} ({detailProject.project_code}) · Total Assigned Employees:{' '}
+                <span className="font-bold text-[#0F172A] tabular-nums">
+                  {assignedLoading ? '—' : assignedTotal}
+                </span>
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+              <div className="relative w-full sm:w-64">
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={empSearchQuery}
+                  onChange={(e) => setEmpSearchQuery(e.target.value)}
+                  placeholder="Search name, PS no, designation..."
+                  className="saas-input pl-9 text-xs"
+                />
+              </div>
+              {assignedDepartments.length > 0 && (
+                <select
+                  value={empDeptFilter}
+                  onChange={(e) => setEmpDeptFilter(e.target.value)}
+                  aria-label="Filter assigned employees by department"
+                  className="saas-input w-full sm:w-48 text-xs font-medium"
+                >
+                  <option value="ALL">All Departments</option>
+                  {assignedDepartments.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </div>
+
+          {assignedLoading ? (
+            <div className="py-10 flex flex-col items-center justify-center gap-2 text-xs text-[#64748B]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
+              <span>Loading assigned employees...</span>
+            </div>
+          ) : assignedError ? (
+            <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+              {assignedError}
+            </div>
+          ) : assignedEmployees.length === 0 ? (
+            <EmptyState
+              message="No Employees Assigned"
+              subtext="No active employees are currently assigned to this project."
+            />
+          ) : filteredAssignedEmployees.length === 0 ? (
+            <EmptyState
+              message="No Matching Employees"
+              subtext="Try adjusting your search query or department filter."
+            />
+          ) : (
+            <div className="overflow-x-auto -mx-2 px-2">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-700 text-[#64748B] uppercase tracking-wider text-[11px]">
+                    <th className="py-3 px-3 font-semibold w-14">S.No</th>
+                    <th className="py-3 px-3 font-semibold w-16">Photo</th>
+                    <th className="py-3 px-3 font-semibold">Employee Name</th>
+                    <th className="py-3 px-3 font-semibold">PS Number</th>
+                    <th className="py-3 px-3 font-semibold">Designation</th>
+                    <th className="py-3 px-3 font-semibold">Department</th>
+                    <th className="py-3 px-3 font-semibold">Reporting Manager</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {filteredAssignedEmployees.map((emp, idx) => (
+                    <tr
+                      key={emp.id}
+                      className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                    >
+                      <td className="py-3 px-3 font-semibold text-[#64748B] tabular-nums">{idx + 1}</td>
+                      <td className="py-3 px-3">
+                        <UserAvatar
+                          src={emp.profile_image_url}
+                          name={emp.employee_name}
+                          className="w-9 h-9"
+                          textClassName="text-xs"
+                        />
+                      </td>
+                      <td className="py-3 px-3 font-semibold text-[#0F172A]">{emp.employee_name || '—'}</td>
+                      <td className="py-3 px-3 font-medium text-[#334155] tabular-nums">{emp.ps_number || '—'}</td>
+                      <td className="py-3 px-3 text-[#475569]">{emp.designation || '—'}</td>
+                      <td className="py-3 px-3 text-[#475569]">{emp.department_name || '—'}</td>
+                      <td className="py-3 px-3 text-[#475569]">{emp.reporting_manager || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     );

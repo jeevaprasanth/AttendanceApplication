@@ -25,7 +25,6 @@ import PaginationBar from '../../components/common/PaginationBar.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import UserAvatar from '../../components/common/UserAvatar.jsx';
 import ImageCropModal from '../../components/common/ImageCropModal.jsx';
-import OrganizationReportingTree from '../../components/admin/OrganizationReportingTree.jsx';
 import { useSearchDeepLink } from '../../utils/useSearchDeepLink.js';
 
 const EMPTY_FORM = {
@@ -574,9 +573,6 @@ export default function UserManagementPage({ navContext }) {
           onPageChange={setPage}
         />
       </div>
-
-      {/* Manager-Based Organization Reporting Tree (Admin Only) */}
-      <OrganizationReportingTree reloadTrigger={users.length} />
 
       <ImageCropModal
         open={avatarCropState.open}

@@ -11,6 +11,9 @@ import {
   RefreshCw,
   AlertCircle,
   Camera,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
 } from 'lucide-react';
 import { apiRequest } from '../../utils/api.js';
 import { useAuth } from '../../context/AuthContext.jsx';
@@ -30,8 +33,8 @@ function ProfileCardContent({ person }) {
       <div className="mt-2.5 text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-snug line-clamp-2 max-w-full">
         {person?.employee_name || '—'}
       </div>
-      <div className="mt-0.5 text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] leading-snug line-clamp-2 max-w-full">
-        {person?.designation || 'Employee'}
+      <div className="mt-0.5 text-[11.5px] font-medium text-[#2563EB] dark:text-[#93C5FD] leading-snug line-clamp-2 max-w-full">
+        {person?.assigned_project_display || 'No Project Assigned'}
       </div>
     </div>
   );
@@ -181,40 +184,46 @@ function TreeBranch({
         </div>
       </div>
 
-      {/* Recursive Children */}
+      {/* Recursive Children (pixel-exact per-child horizontal connectors, zero floating/extra lines!) */}
       {children.length > 0 && (
         <div className="flex flex-col items-center">
           <div className="w-0.5 h-6 bg-[#93C5FD] dark:bg-[#3B82F6]/70" />
-          <div className="relative flex items-start justify-center gap-5 pt-6">
-            {children.length > 1 && (
-              <div
-                aria-hidden="true"
-                className="absolute top-0 left-[93px] right-[93px] h-0.5 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
-              />
-            )}
-            {children.map((child) => (
-              <div key={child.user_id} className="relative flex flex-col items-center">
-                <div
-                  aria-hidden="true"
-                  className="absolute -top-6 w-0.5 h-6 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
-                />
-                <TreeBranch
-                  node={child}
-                  managerId={managerId}
-                  empMap={empMap}
-                  childrenMap={childrenMap}
-                  allTreeNodes={allTreeNodes}
-                  dropTargetId={dropTargetId}
-                  onDragStartNode={onDragStartNode}
-                  onDragEndNode={onDragEndNode}
-                  onSetDropTarget={onSetDropTarget}
-                  onDropOnParent={onDropOnParent}
-                  onChangeParent={onChangeParent}
-                  onMoveSibling={onMoveSibling}
-                  onRequestRemove={onRequestRemove}
-                />
-              </div>
-            ))}
+          <div className="flex items-start justify-center">
+            {children.map((child, idx) => {
+              const isFirst = idx === 0;
+              const isLast = idx === children.length - 1;
+              return (
+                <div key={child.user_id} className="relative flex flex-col items-center pt-6 px-2.5">
+                  {children.length > 1 && (
+                    <div
+                      aria-hidden="true"
+                      className={`absolute top-0 h-0.5 bg-[#93C5FD] dark:bg-[#3B82F6]/70 ${
+                        isFirst ? 'left-1/2 right-0' : isLast ? 'left-0 right-1/2' : 'left-0 right-0'
+                      }`}
+                    />
+                  )}
+                  <div
+                    aria-hidden="true"
+                    className="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-6 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
+                  />
+                  <TreeBranch
+                    node={child}
+                    managerId={managerId}
+                    empMap={empMap}
+                    childrenMap={childrenMap}
+                    allTreeNodes={allTreeNodes}
+                    dropTargetId={dropTargetId}
+                    onDragStartNode={onDragStartNode}
+                    onDragEndNode={onDragEndNode}
+                    onSetDropTarget={onSetDropTarget}
+                    onDropOnParent={onDropOnParent}
+                    onChangeParent={onChangeParent}
+                    onMoveSibling={onMoveSibling}
+                    onRequestRemove={onRequestRemove}
+                  />
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -245,6 +254,47 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
   const [cropState, setCropState] = useState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' });
   const [avatarSaving, setAvatarSaving] = useState(false);
 
+  // Responsive fit-to-screen scaling (eliminates horizontal scrollbars)
+  const treeViewportRef = useRef(null);
+  const treeContentRef = useRef(null);
+  const [zoomMode, setZoomMode] = useState('fit'); // 'fit' | 'manual'
+  const [manualZoom, setManualZoom] = useState(1);
+  const [fitScale, setFitScale] = useState(1);
+  const [naturalSize, setNaturalSize] = useState({ width: 0, height: 0 });
+
+  const recalcScale = useCallback(() => {
+    const vp = treeViewportRef.current;
+    const ct = treeContentRef.current;
+    if (!vp || !ct) return;
+    const availW = Math.max(240, vp.clientWidth - 32);
+    const natW = ct.scrollWidth || ct.offsetWidth || 1;
+    const natH = ct.scrollHeight || ct.offsetHeight || 1;
+    const nextFit = Math.min(1, Math.max(0.32, Number((availW / natW).toFixed(3))));
+    setFitScale(nextFit);
+    setNaturalSize({ width: natW, height: natH });
+  }, []);
+
+  useEffect(() => {
+    if (loading) return undefined;
+    const raf = window.requestAnimationFrame(recalcScale);
+    const vp = treeViewportRef.current;
+    const ct = treeContentRef.current;
+    let ro;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => recalcScale());
+      if (vp) ro.observe(vp);
+      if (ct) ro.observe(ct);
+    }
+    window.addEventListener('resize', recalcScale);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      if (ro) ro.disconnect();
+      window.removeEventListener('resize', recalcScale);
+    };
+  }, [loading, nodes, manager, recalcScale]);
+
+  const effectiveScale = zoomMode === 'fit' ? fitScale : manualZoom;
+
   const loadTree = useCallback(async () => {
     setLoading(true);
     try {
@@ -268,6 +318,21 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
 
   useEffect(() => {
     loadTree();
+
+    let timer = null;
+    const onDataChanged = (e) => {
+      const scope = e.detail?.scope;
+      if (!['users', 'projects', 'org-tree', 'reconnect'].includes(scope)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadTree();
+      }, 400);
+    };
+    window.addEventListener('attendflow:data-changed', onDataChanged);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('attendflow:data-changed', onDataChanged);
+    };
   }, [loadTree, reloadTrigger]);
 
   const hasUnsavedChanges = useMemo(
@@ -597,9 +662,100 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
             )}
           </div>
 
-          {/* Unlimited Multi-Level Hierarchical Tree Canvas (auto-expands vertically) */}
-          <div className="rounded-[18px] border-2 border-dashed border-[#CBD5E1] dark:border-[#304363] bg-slate-50/50 dark:bg-[#0F172A]/45 p-6 sm:p-8 overflow-x-auto">
-            <div className="min-w-max mx-auto flex flex-col items-center">
+          {/* Unlimited Multi-Level Hierarchical Tree Canvas (fit-to-screen, NO horizontal scrollbar) */}
+          <div className="rounded-[18px] border-2 border-dashed border-[#CBD5E1] dark:border-[#304363] bg-slate-50/50 dark:bg-[#0F172A]/45 overflow-hidden">
+            {/* Compact Fit / Zoom Controls */}
+            <div className="px-4 py-2.5 border-b border-[#E2E8F0] dark:border-[#24344F] bg-white/70 dark:bg-[#162238]/70 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
+                {zoomMode === 'fit'
+                  ? `Auto Fit-to-Screen (${Math.round(effectiveScale * 100)}%)`
+                  : `Manual Zoom (${Math.round(effectiveScale * 100)}%)`}
+              </span>
+              <div className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoomMode('manual');
+                    setManualZoom((z) => Math.max(0.35, Number((z - 0.1).toFixed(2))));
+                  }}
+                  title="Zoom out"
+                  className="h-7 w-7 rounded-[8px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#1A2942] text-[#334155] dark:text-[#E2E8F0] flex items-center justify-center hover:bg-slate-50 cursor-pointer"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <span className="min-w-[42px] text-center text-[11px] font-semibold tabular-nums text-[#0F172A] dark:text-[#F8FAFC]">
+                  {Math.round(effectiveScale * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoomMode('manual');
+                    setManualZoom((z) => Math.min(1.25, Number((z + 0.1).toFixed(2))));
+                  }}
+                  title="Zoom in"
+                  className="h-7 w-7 rounded-[8px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#1A2942] text-[#334155] dark:text-[#E2E8F0] flex items-center justify-center hover:bg-slate-50 cursor-pointer"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoomMode('fit');
+                    recalcScale();
+                  }}
+                  title="Fit complete tree to screen"
+                  className={`h-7 px-2.5 rounded-[8px] border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                    zoomMode === 'fit'
+                      ? 'border-[#2563EB] bg-[#EFF6FF] text-[#2563EB] dark:bg-[#1E3A8A]/35 dark:text-[#93C5FD]'
+                      : 'border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#1A2942] text-[#334155] dark:text-[#E2E8F0]'
+                  }`}
+                >
+                  <Maximize2 className="w-3 h-3" />
+                  Fit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoomMode('manual');
+                    setManualZoom(1);
+                  }}
+                  className="h-7 px-2 rounded-[8px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#1A2942] text-[11px] font-semibold text-[#334155] dark:text-[#E2E8F0] cursor-pointer"
+                >
+                  100%
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={treeViewportRef}
+              className="p-4 sm:p-6 w-full overflow-x-hidden flex justify-center"
+              style={{
+                minHeight:
+                  naturalSize.height > 0
+                    ? `${Math.ceil(naturalSize.height * effectiveScale) + 48}px`
+                    : '260px',
+              }}
+            >
+              <div
+                style={{
+                  width:
+                    naturalSize.width > 0
+                      ? `${Math.ceil(naturalSize.width * effectiveScale)}px`
+                      : 'auto',
+                  height:
+                    naturalSize.height > 0
+                      ? `${Math.ceil(naturalSize.height * effectiveScale)}px`
+                      : 'auto',
+                  position: 'relative',
+                }}
+              >
+                <div
+                  ref={treeContentRef}
+                  className="w-max flex flex-col items-center origin-top-left transition-transform duration-150"
+                  style={{
+                    transform: `scale(${effectiveScale})`,
+                  }}
+                >
               {/* Fixed Root Manager Card with Clickable Profile Image Upload & Crop */}
               {manager && (
                 <div
@@ -647,8 +803,8 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                     <div className="mt-2.5 text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-snug line-clamp-2 max-w-full">
                       {manager.employee_name}
                     </div>
-                    <div className="mt-0.5 text-[11.5px] font-medium text-[#64748B] dark:text-[#94A3B8] leading-snug line-clamp-2 max-w-full">
-                      {manager.designation}
+                    <div className="mt-0.5 text-[11.5px] font-medium text-[#2563EB] dark:text-[#93C5FD] leading-snug line-clamp-2 max-w-full">
+                      {manager.assigned_project_display || 'No Project Assigned'}
                     </div>
                   </div>
                 </div>
@@ -663,38 +819,46 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                   Drag assigned employee cards onto the Manager card (or click +) to build your reporting tree.
                 </div>
               ) : (
-                <div className="relative flex items-start justify-center gap-6 pt-6">
-                  {rootChildren.length > 1 && (
-                    <div
-                      aria-hidden="true"
-                      className="absolute top-0 left-[93px] right-[93px] h-0.5 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
-                    />
-                  )}
-                  {rootChildren.map((child) => (
-                    <div key={child.user_id} className="relative flex flex-col items-center">
-                      <div
-                        aria-hidden="true"
-                        className="absolute -top-6 w-0.5 h-6 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
-                      />
-                      <TreeBranch
-                        node={child}
-                        managerId={Number(manager.id)}
-                        empMap={empMap}
-                        childrenMap={childrenMap}
-                        allTreeNodes={nodes}
-                        dropTargetId={dropTargetId}
-                        onDragStartNode={handleDragStartNode}
-                        onDragEndNode={handleDragEndNode}
-                        onSetDropTarget={setDropTargetId}
-                        onDropOnParent={handleDropOnParent}
-                        onChangeParent={handleChangeParent}
-                        onMoveSibling={handleMoveSibling}
-                        onRequestRemove={handleRequestRemove}
-                      />
-                    </div>
-                  ))}
+                <div className="flex items-start justify-center">
+                  {rootChildren.map((child, idx) => {
+                    const isFirst = idx === 0;
+                    const isLast = idx === rootChildren.length - 1;
+                    return (
+                      <div key={child.user_id} className="relative flex flex-col items-center pt-6 px-3">
+                        {rootChildren.length > 1 && (
+                          <div
+                            aria-hidden="true"
+                            className={`absolute top-0 h-0.5 bg-[#93C5FD] dark:bg-[#3B82F6]/70 ${
+                              isFirst ? 'left-1/2 right-0' : isLast ? 'left-0 right-1/2' : 'left-0 right-0'
+                            }`}
+                          />
+                        )}
+                        <div
+                          aria-hidden="true"
+                          className="absolute top-0 left-1/2 -translate-x-1/2 w-0.5 h-6 bg-[#93C5FD] dark:bg-[#3B82F6]/70"
+                        />
+                        <TreeBranch
+                          node={child}
+                          managerId={Number(manager.id)}
+                          empMap={empMap}
+                          childrenMap={childrenMap}
+                          allTreeNodes={nodes}
+                          dropTargetId={dropTargetId}
+                          onDragStartNode={handleDragStartNode}
+                          onDragEndNode={handleDragEndNode}
+                          onSetDropTarget={setDropTargetId}
+                          onDropOnParent={handleDropOnParent}
+                          onChangeParent={handleChangeParent}
+                          onMoveSibling={handleMoveSibling}
+                          onRequestRemove={handleRequestRemove}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+                </div>
+              </div>
             </div>
           </div>
         </div>

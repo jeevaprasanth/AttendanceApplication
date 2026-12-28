@@ -16,7 +16,9 @@ import LoginPage from './pages/LoginPage.jsx';
 import ForcePasswordChangePage from './pages/ForcePasswordChangePage.jsx';
 import AdminDashboardPage from './pages/admin/AdminDashboardPage.jsx';
 import UserManagementPage from './pages/admin/UserManagementPage.jsx';
+import OrganizationTreePage from './pages/admin/OrganizationTreePage.jsx';
 import ProjectManagementPage from './pages/admin/ProjectManagementPage.jsx';
+import CommunicationPage from './pages/CommunicationPage.jsx';
 import AdminAttendancePage from './pages/admin/AdminAttendancePage.jsx';
 import AdminLeaveManagementPage from './pages/admin/AdminLeaveManagementPage.jsx';
 import UserDashboardPage from './pages/user/UserDashboardPage.jsx';
@@ -26,6 +28,8 @@ import CalendarPage from './pages/CalendarPage.jsx';
 import ReportsPage from './pages/ReportsPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
 import SettingsModalHost from './components/settings/SettingsModalHost.jsx';
+import { CommunicationProvider, useCommunication } from './context/CommunicationContext.jsx';
+import GlobalCallNotification from './components/communication/GlobalCallNotification.jsx';
 
 function AppShell() {
   const { user, loading, isAdmin, refreshUser } = useAuth();
@@ -136,6 +140,21 @@ function AppShell() {
     navigateToPage(pageId, nextContext);
   };
 
+  useEffect(() => {
+    const onNotifOpen = (e) => {
+      const detail = e.detail || {};
+      if (detail.kind === 'message' || detail.kind === 'task' || detail.kind === 'call' || detail.conversationId) {
+        navigateToPage('communication', {
+          conversationId: detail.conversationId || null,
+          openTasks: detail.kind === 'task',
+          nonce: Date.now(),
+        });
+      }
+    };
+    window.addEventListener('attendflow:notification-open', onNotifOpen);
+    return () => window.removeEventListener('attendflow:notification-open', onNotifOpen);
+  }, []);
+
   const handleSearchSelect = (item) => {
     if (!item?.targetPage) return;
     navigateToPage(item.targetPage, {
@@ -173,9 +192,7 @@ function AppShell() {
     return (
       <div className="animate-route-fade relative">
         <ForcePasswordChangePage />
-        <footer className="no-print fixed bottom-2.5 inset-x-0 z-20 pointer-events-none text-center text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
-          Designed and Developed by <span className="font-semibold text-[#334155] dark:text-[#CBD5E1]">Jeevaprasanth Suresh</span>
-        </footer>
+        
       </div>
     );
   }
@@ -189,8 +206,12 @@ function AppShell() {
           return <AdminDashboardPage onNavigate={handleNavigate} navContext={pageCtx} />;
         case 'admin-users':
           return <UserManagementPage navContext={pageCtx} />;
+        case 'admin-org-tree':
+          return <OrganizationTreePage navContext={pageCtx} />;
         case 'admin-projects':
           return <ProjectManagementPage navContext={pageCtx} />;
+        case 'communication':
+          return <CommunicationPage navContext={pageCtx} />;
         case 'admin-attendance':
           return <AdminAttendancePage navContext={pageCtx} />;
         case 'calendar':
@@ -221,6 +242,8 @@ function AppShell() {
         return <CalendarPage navContext={pageCtx} />;
       case 'profile':
         return <ProfilePage navContext={pageCtx} />;
+      case 'communication':
+        return <CommunicationPage navContext={pageCtx} />;
       default:
         return <UserDashboardPage onNavigate={handleNavigate} navContext={pageCtx} />;
     }
@@ -284,18 +307,37 @@ function AppShell() {
           </div>
         )}
 
-        <main className="flex-1 px-3.5 py-4 sm:px-6 sm:py-5 lg:px-7 xl:px-8 xl:py-6 overflow-y-auto overscroll-contain min-w-0 min-h-0">
-          <div className="max-w-[90rem] mx-auto w-full min-w-0">
+        <main
+          className={`flex-1 min-w-0 min-h-0 ${
+            activePage === 'communication'
+              ? 'p-0 overflow-hidden flex flex-col'
+              : 'px-3.5 py-4 sm:px-6 sm:py-5 lg:px-7 xl:px-8 xl:py-6 overflow-y-auto overscroll-contain'
+          }`}
+        >
+          <div
+            className={
+              activePage === 'communication'
+                ? 'w-full h-full flex-1 min-w-0 min-h-0 flex flex-col'
+                : 'w-full min-w-0'
+            }
+          >
             <AnimatePresence mode="wait" initial={false}>
-              <PageTransition pageKey={activePage}>
+              <PageTransition
+                pageKey={activePage}
+                className={
+                  activePage === 'communication'
+                    ? 'flex-1 h-full min-h-0 flex flex-col'
+                    : undefined
+                }
+              >
                 {renderPage()}
               </PageTransition>
             </AnimatePresence>
           </div>
         </main>
-        <footer className="no-print shrink-0 py-3 px-4 text-center text-xs font-medium text-[#64748B] dark:text-[#94A3B8] border-t border-slate-200/60 dark:border-[#24344F]/70 bg-white/50 dark:bg-[#0F1A30]/50">
+        {/* <footer className="no-print shrink-0 py-3 px-4 text-center text-xs font-medium text-[#64748B] dark:text-[#94A3B8] border-t border-slate-200/60 dark:border-[#24344F]/70 bg-white/50 dark:bg-[#0F1A30]/50">
           Designed and Developed by <span className="font-semibold text-[#334155] dark:text-[#CBD5E1]">Jeevaprasanth Suresh</span>
-        </footer>
+        </footer> */}
       </div>
       <SessionExpiredModal />
       <SettingsModalHost
@@ -307,12 +349,22 @@ function AppShell() {
   );
 }
 
+function AppGlobalOverlays() {
+  const comm = useCommunication();
+  return (
+    <>
+      <GlobalCallNotification />
+    </>
+  );
+}
+
 function MotionAwareShell() {
   const settingsCtx = useSettings();
   const reduce = Boolean(settingsCtx?.settings?.reduce_animations);
   return (
     <MotionConfig reducedMotion={reduce ? 'always' : 'user'}>
       <AppShell />
+      <AppGlobalOverlays />
     </MotionConfig>
   );
 }
@@ -325,7 +377,9 @@ export default function App() {
           <AuthProvider>
             <SettingsProvider>
               <ConnectionProvider>
-                <MotionAwareShell />
+                <CommunicationProvider>
+                  <MotionAwareShell />
+                </CommunicationProvider>
               </ConnectionProvider>
             </SettingsProvider>
           </AuthProvider>

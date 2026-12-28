@@ -56,6 +56,11 @@ export default function CenteredModal({
     const rafId = requestAnimationFrame(focusPanel);
 
     const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !disableCloseRef.current) {
+        e.preventDefault();
+        onCloseRef.current?.();
+        return;
+      }
       if (e.key === 'Tab' && panelRef.current) {
         const focusables = panelRef.current.querySelectorAll(
           'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -92,9 +97,6 @@ export default function CenteredModal({
     <AnimatePresence>
       {open && (
         <motion.div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -103,13 +105,20 @@ export default function CenteredModal({
             pressedBackdropRef.current = e.target === e.currentTarget;
           }}
           onClick={(e) => {
+            const clickedBackdrop = pressedBackdropRef.current && e.target === e.currentTarget;
             pressedBackdropRef.current = false;
             e.stopPropagation();
+            if (clickedBackdrop && closeOnBackdrop && !disableClose) {
+              onClose?.();
+            }
           }}
-          className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-950/55 dark:bg-[#030814]/75 backdrop-blur-[8px] overflow-y-auto"
+          className="fixed inset-0 w-full h-full z-[10050] flex items-center justify-center p-4 bg-slate-950/55 dark:bg-[#030814]/75 backdrop-blur-[8px] overflow-y-auto box-border"
         >
           <motion.div
             ref={panelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
             tabIndex={-1}
             initial={{ opacity: 0, scale: 0.96, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}

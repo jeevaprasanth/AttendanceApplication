@@ -25,6 +25,9 @@ import updatesRoutes from './routes/updatesRoutes.js';
 import avatarRoutes from './routes/avatarRoutes.js';
 import orgTreeRoutes from './routes/orgTreeRoutes.js';
 import regularizationRoutes from './routes/regularizationRoutes.js';
+import communicationRoutes, { startScheduledMessageWorker } from './routes/communicationRoutes.js';
+import taskRoutes from './routes/taskRoutes.js';
+import { initCommunicationSocket } from './socket/communicationSocket.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -118,6 +121,8 @@ app.use('/api/attendance', attendanceRoutes);
 app.use('/api/leaves', leaveRoutes);
 app.use('/api/holidays', holidayRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/communication/tasks', taskRoutes);
+app.use('/api/communication', communicationRoutes);
 app.use('/api/search', searchRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/updates', updatesRoutes);
@@ -166,6 +171,8 @@ initializeDatabase()
       process.exit(1);
     });
 
+    initCommunicationSocket(httpServer);
+    startScheduledMessageWorker();
     startListen(HOST);
   })
   .catch((err) => {
