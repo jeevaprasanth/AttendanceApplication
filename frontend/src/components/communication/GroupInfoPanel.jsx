@@ -9,6 +9,9 @@ import {
   Trash2,
   Camera,
   Loader2,
+  MoreVertical,
+  ShieldCheck,
+  ShieldOff,
 } from 'lucide-react';
 import { apiRequest, getApiBase, getToken } from '../../utils/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
@@ -35,6 +38,8 @@ export default function GroupInfoPanel({
   const [group, setGroup] = useState(null);
   const [members, setMembers] = useState([]);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isCreator, setIsCreator] = useState(false);
+  const [openMenuId, setOpenMenuId] = useState(null);
 
   const [editing, setEditing] = useState(false);
   const [editName, setEditName] = useState('');
@@ -44,7 +49,15 @@ export default function GroupInfoPanel({
   const [addOpen, setAddOpen] = useState(false);
   const [addIds, setAddIds] = useState([]);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [pendingAvatarFile, setPendingAvatarFile] = useState(null);
+  const [pendingAvatarPreview, setPendingAvatarPreview] = useState('');
   const avatarInputRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (pendingAvatarPreview) URL.revokeObjectURL(pendingAvatarPreview);
+    };
+  }, [pendingAvatarPreview]);
 
   const loadGroup = useCallback(async () => {
     if (!groupId) return;
@@ -53,7 +66,8 @@ export default function GroupInfoPanel({
       const res = await apiRequest(`/communication/groups/${groupId}`);
       setGroup(res?.group || null);
       setMembers(res?.members || []);
-      setIsAdmin(Boolean(res?.isAdmin));
+      setIsAdmin(Boolean(res?.canManageGroup ?? res?.isAdmin));
+      setIsCreator(Boolean(res?.isCreator));
       setEditName(res?.group?.group_name || '');
       setEditDesc(res?.group?.description || '');
     } catch (err) {
@@ -109,14 +123,35 @@ export default function GroupInfoPanel({
     }
   };
 
-  const handleAvatarUpload = async (e) => {
+  const handleAvatarSelect = (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type || '')) {
+      showToast('Please select a JPG, JPEG, PNG, or WebP image.', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Group picture must be 5 MB or smaller.', 'error');
+      return;
+    }
+    if (pendingAvatarPreview) URL.revokeObjectURL(pendingAvatarPreview);
+    setPendingAvatarFile(file);
+    setPendingAvatarPreview(URL.createObjectURL(file));
+  };
+
+  const handleCancelAvatarPreview = () => {
+    if (pendingAvatarPreview) URL.revokeObjectURL(pendingAvatarPreview);
+    setPendingAvatarFile(null);
+    setPendingAvatarPreview('');
+  };
+
+  const handleSaveAvatar = async () => {
+    if (!pendingAvatarFile) return;
     setUploadingAvatar(true);
     try {
       const fd = new FormData();
-      fd.append('avatar', file);
+      fd.append('avatar', pendingAvatarFile);
       const res = await fetch(`${getApiBase()}/communication/groups/${groupId}/avatar`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${getToken()}` },
@@ -125,10 +160,33 @@ export default function GroupInfoPanel({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || 'Upload failed.');
       showToast('Group picture updated.', 'success');
+      handleCancelAvatarPreview();
       await loadGroup();
       onGroupChanged?.();
     } catch (err) {
       showToast(err?.message || 'Failed to update group picture.', 'error');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    const ok = await confirm({
+      title: 'Remove Group Picture',
+      message: 'Remove this group profile image and restore the default group icon?',
+      confirmText: 'Remove',
+      cancelText: 'Cancel',
+      variant: 'danger',
+    });
+    if (!ok) return;
+    setUploadingAvatar(true);
+    try {
+      await apiRequest(`/communication/groups/${groupId}/avatar`, { method: 'DELETE' });
+      showToast('Group picture removed.', 'info');
+      await loadGroup();
+      onGroupChanged?.();
+    } catch (err) {
+      showToast(err?.message || 'Failed to remove group picture.', 'error');
     } finally {
       setUploadingAvatar(false);
     }
@@ -151,7 +209,38 @@ export default function GroupInfoPanel({
     }
   };
 
+  const handleSetMemberRole = async (member, nextRole) => {
+    setOpenMenuId(null);
+    if (nextRole === 'MEMBER') {
+      const ok = await confirm({
+        title: 'Remove Group Admin',
+        message: `Remove Group Admin access from "${member.employee_name}"? They will remain a normal Group Member with all existing messages and tasks preserved.`,
+        confirmText: 'Remove Admin',
+        cancelText: 'Cancel',
+        variant: 'warning',
+      });
+      if (!ok) return;
+    }
+    try {
+      await apiRequest(`/communication/groups/${groupId}/members/${member.id}/role`, {
+        method: 'PATCH',
+        body: { role: nextRole },
+      });
+      showToast(
+        nextRole === 'ADMIN'
+          ? `${member.employee_name} is now a Group Admin.`
+          : `Removed Group Admin access from ${member.employee_name}.`,
+        'success'
+      );
+      await loadGroup();
+      onGroupChanged?.();
+    } catch (err) {
+      showToast(err?.message || 'Failed to update Group Admin role.', 'error');
+    }
+  };
+
   const handleRemoveMember = async (member) => {
+    setOpenMenuId(null);
     const ok = await confirm({
       title: 'Remove Member',
       message: `Remove "${member.employee_name}" from this group? Their employee account and past messages will not be deleted.`,
@@ -193,9 +282,7 @@ export default function GroupInfoPanel({
   const existingIds = new Set(members.map((m) => Number(m.id)));
   const candidates = employees.filter((e) => !existingIds.has(Number(e.id)));
 
-  const avatarSrc = group?.group_avatar_url
-    ? `${getApiBase()}${group.group_avatar_url}`
-    : '';
+  const avatarSrc = pendingAvatarPreview || group?.group_avatar_url || '';
 
   return (
     <aside
@@ -241,9 +328,9 @@ export default function GroupInfoPanel({
                     <input
                       ref={avatarInputRef}
                       type="file"
-                      accept="image/png,image/jpeg,image/webp,image/gif"
+                      accept="image/png,image/jpeg,image/webp"
                       className="hidden"
-                      onChange={handleAvatarUpload}
+                      onChange={handleAvatarSelect}
                     />
                     <button
                       type="button"
@@ -257,6 +344,40 @@ export default function GroupInfoPanel({
                   </>
                 )}
               </div>
+
+              {/* Preview & Save / Cancel Controls before uploading */}
+              {isAdmin && pendingAvatarFile && (
+                <div className="flex items-center justify-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={handleCancelAvatarPreview}
+                    className="h-7 px-2.5 rounded-[7px] border border-[#CBD5E1] dark:border-[#334155] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={uploadingAvatar}
+                    onClick={handleSaveAvatar}
+                    className="h-7 px-3 rounded-[7px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                  >
+                    {uploadingAvatar && <Loader2 className="w-3 h-3 animate-spin" />}
+                    Save Photo
+                  </button>
+                </div>
+              )}
+
+              {isAdmin && !pendingAvatarFile && group?.group_avatar_url && (
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={handleRemoveAvatar}
+                  className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer disabled:opacity-50"
+                >
+                  Remove photo
+                </button>
+              )}
 
               {editing && isAdmin ? (
                 <form onSubmit={handleSaveEdit} className="w-full space-y-2 text-left mt-1">
@@ -322,13 +443,15 @@ export default function GroupInfoPanel({
                   >
                     <UserPlus className="w-3 h-3" /> Add Members
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteGroup}
-                    className="h-8 px-2.5 rounded-[8px] bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 className="w-3 h-3" /> Delete
-                  </button>
+                  {isCreator && (
+                    <button
+                      type="button"
+                      onClick={handleDeleteGroup}
+                      className="h-8 px-2.5 rounded-[8px] bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" /> Delete
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -421,23 +544,72 @@ export default function GroupInfoPanel({
                           />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC] truncate">
-                            {m.employee_name}
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC] truncate">
+                              {m.employee_name}
+                            </span>
+                            {(m.is_creator || m.group_role === 'CREATOR') && (
+                              <span className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-700/50 text-[9.5px] font-bold text-indigo-700 dark:text-indigo-300 shrink-0">
+                                Creator
+                              </span>
+                            )}
+                            {!(m.is_creator || m.group_role === 'CREATOR') && (m.is_group_admin || m.group_role === 'ADMIN') && (
+                              <span className="px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-700/50 text-[9.5px] font-bold text-[#2563EB] dark:text-[#93C5FD] shrink-0">
+                                Admin
+                              </span>
+                            )}
                           </div>
                           <div className="text-[10.5px] text-[#64748B] truncate">
                             {m.designation || 'Employee'}
                           </div>
                         </div>
                       </button>
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveMember(m)}
-                          title={`Remove ${m.employee_name}`}
-                          className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer shrink-0"
-                        >
-                          <UserMinus className="w-3.5 h-3.5" />
-                        </button>
+
+                      {!(m.is_creator || m.group_role === 'CREATOR') && (isCreator || isAdmin) && (
+                        <div className="relative shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => setOpenMenuId((cur) => (cur === m.id ? null : m.id))}
+                            title={`Options for ${m.employee_name}`}
+                            aria-label={`Options for ${m.employee_name}`}
+                            className="p-1.5 rounded-lg text-[#64748B] hover:text-[#0F172A] hover:bg-slate-200/70 dark:hover:bg-[#2A3B59] cursor-pointer"
+                          >
+                            <MoreVertical className="w-3.5 h-3.5" />
+                          </button>
+
+                          {openMenuId === m.id && (
+                            <div className="absolute right-0 top-full mt-1 w-48 rounded-[10px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#162238] shadow-xl py-1 z-30 text-xs">
+                              {isCreator && !(m.is_group_admin || m.group_role === 'ADMIN') && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetMemberRole(m, 'ADMIN')}
+                                  className="w-full px-3 py-2 text-left flex items-center gap-2 text-[#0F172A] dark:text-[#F8FAFC] hover:bg-blue-50 dark:hover:bg-blue-950/40 cursor-pointer"
+                                >
+                                  <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB]" />
+                                  <span>Make Group Admin</span>
+                                </button>
+                              )}
+                              {isCreator && (m.is_group_admin || m.group_role === 'ADMIN') && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetMemberRole(m, 'MEMBER')}
+                                  className="w-full px-3 py-2 text-left flex items-center gap-2 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/40 cursor-pointer"
+                                >
+                                  <ShieldOff className="w-3.5 h-3.5" />
+                                  <span>Remove Group Admin</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveMember(m)}
+                                className="w-full px-3 py-2 text-left flex items-center gap-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                              >
+                                <UserMinus className="w-3.5 h-3.5" />
+                                <span>Remove from Group</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   );

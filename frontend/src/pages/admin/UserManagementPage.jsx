@@ -714,45 +714,6 @@ export default function UserManagementPage({ navContext }) {
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Manager Designation</label>
                 <input value={form.reporting_manager_designation} onChange={(e) => setForm({ ...form, reporting_manager_designation: e.target.value })} placeholder="e.g. MANAGER-MECHANICAL" className="saas-input" />
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  Date of Joining <span className="font-normal text-[#64748B]">(Optional)</span>
-                </label>
-                <input
-                  type="date"
-                  value={form.joining_date}
-                  onChange={(e) => setForm({ ...form, joining_date: e.target.value })}
-                  className="saas-input"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  Employment Type <span className="font-normal text-[#64748B]">(Optional)</span>
-                </label>
-                <select
-                  value={form.employment_type}
-                  onChange={(e) => setForm({ ...form, employment_type: e.target.value })}
-                  className="saas-input"
-                >
-                  <option value="">Not Specified</option>
-                  <option value="Full-Time">Full-Time</option>
-                  <option value="Part-Time">Part-Time</option>
-                  <option value="Contract">Contract</option>
-                  <option value="Intern">Intern</option>
-                  <option value="Consultant">Consultant</option>
-                </select>
-              </div>
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">
-                  Work Location <span className="font-normal text-[#64748B]">(Optional)</span>
-                </label>
-                <input
-                  value={form.work_location}
-                  onChange={(e) => setForm({ ...form, work_location: e.target.value })}
-                  placeholder="e.g. Vadodara, Gujarat"
-                  className="saas-input"
-                />
-              </div>
             </div>
           </div>
 

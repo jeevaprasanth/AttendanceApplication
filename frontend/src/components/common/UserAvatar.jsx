@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { getApiBase } from '../../utils/api.js';
 
 export function resolveAvatarUrl(rawUrl) {
@@ -32,6 +32,9 @@ export default function UserAvatar({
   alt,
 }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
   const resolved = resolveAvatarUrl(src);
   const showImage = Boolean(resolved && !failed);
 

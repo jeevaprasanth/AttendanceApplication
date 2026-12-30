@@ -32,7 +32,7 @@ import { CommunicationProvider, useCommunication } from './context/Communication
 import GlobalCallNotification from './components/communication/GlobalCallNotification.jsx';
 
 function AppShell() {
-  const { user, loading, isAdmin, refreshUser } = useAuth();
+  const { user, loading, startupError, isAdmin, refreshUser, clearStartupErrorAndLogin } = useAuth();
   const { connectionStatus, recoveryVersion, reconnectNow } = useConnection();
   const [activePage, setActivePage] = useState('');
   const [activeSettingModal, setActiveSettingModal] = useState(null);
@@ -42,11 +42,28 @@ function AppShell() {
   const [minSplashElapsed, setMinSplashElapsed] = useState(false);
   const [splashFading, setSplashFading] = useState(false);
   const [splashDone, setSplashDone] = useState(false);
+  const [startupTimedOut, setStartupTimedOut] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setMinSplashElapsed(true), 2000);
     return () => clearTimeout(timer);
   }, []);
+
+  // Hard safety watchdog: never remain trapped on the splash screen indefinitely
+  useEffect(() => {
+    if (!loading && splashDone) return;
+    const watchdog = setTimeout(() => {
+      setMinSplashElapsed(true);
+      if (loading) setStartupTimedOut(true);
+      setSplashFading(true);
+      setSplashDone(true);
+    }, 8000);
+    return () => clearTimeout(watchdog);
+  }, [loading, splashDone]);
+
+  useEffect(() => {
+    if (!loading) setStartupTimedOut(false);
+  }, [loading]);
 
   useEffect(() => {
     if (!loading && minSplashElapsed && !splashDone) {
@@ -143,17 +160,61 @@ function AppShell() {
   useEffect(() => {
     const onNotifOpen = (e) => {
       const detail = e.detail || {};
-      if (detail.kind === 'message' || detail.kind === 'task' || detail.kind === 'call' || detail.conversationId) {
+      const kind = detail.kind || '';
+      if (kind === 'dpr') {
+        navigateToPage('admin-attendance', {
+          mode: 'dpr',
+          date: detail.reportDate || '',
+          employeeId: detail.employeeId || '',
+          dprId: detail.dprId || null,
+          nonce: Date.now(),
+        });
+        return;
+      }
+      if (kind === 'regularization') {
+        navigateToPage('admin-attendance', {
+          mode: 'regularizations',
+          requestId: detail.requestId || null,
+          nonce: Date.now(),
+        });
+        return;
+      }
+      if (kind === 'leave_request') {
+        navigateToPage('admin-leaves', {
+          leaveId: detail.leaveId || null,
+          nonce: Date.now(),
+        });
+        return;
+      }
+      if (kind === 'leave_decision') {
+        navigateToPage('user-leaves', {
+          leaveId: detail.leaveId || null,
+          nonce: Date.now(),
+        });
+        return;
+      }
+      if (kind === 'regularization_decision') {
+        navigateToPage('user-history', {
+          view: 'regularization',
+          requestId: detail.requestId || null,
+          nonce: Date.now(),
+        });
+        return;
+      }
+      if (kind === 'message' || kind === 'task' || kind === 'note' || kind === 'call' || detail.conversationId) {
         navigateToPage('communication', {
           conversationId: detail.conversationId || null,
-          openTasks: detail.kind === 'task',
+          openTasks: kind === 'task',
+          openCalls: kind === 'call',
+          taskId: detail.taskId || null,
+          noteId: detail.noteId || null,
           nonce: Date.now(),
         });
       }
     };
     window.addEventListener('attendflow:notification-open', onNotifOpen);
     return () => window.removeEventListener('attendflow:notification-open', onNotifOpen);
-  }, []);
+  }, [navigateToPage]);
 
   const handleSearchSelect = (item) => {
     if (!item?.targetPage) return;
@@ -164,16 +225,56 @@ function AppShell() {
     });
   };
 
-  if (loading || !splashDone) {
+  if ((loading || !splashDone) && !startupTimedOut) {
     return (
       <>
         <SplashScreen fadingOut={splashFading} />
-        {!loading && splashFading && !user && (
+        {!loading && splashFading && !user && !startupError && (
           <div className="animate-route-fade">
             <LoginPage />
           </div>
         )}
       </>
+    );
+  }
+
+  if (!user && (startupError || startupTimedOut)) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#071330] via-[#12306e] to-[#1d4ed8] p-4">
+        <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#162238] border border-white/20 shadow-2xl p-6 text-center space-y-4">
+          <div className="w-12 h-12 mx-auto rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-300 flex items-center justify-center font-bold text-xl">
+            !
+          </div>
+          <div className="space-y-1.5">
+            <h1 className="text-lg font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+              Unable to Connect to AttendFlow Server
+            </h1>
+            <p className="text-xs text-[#64748B] dark:text-[#A8B6CC] leading-relaxed">
+              {startupError ||
+                'Startup timed out while connecting to the server. Verify the backend is running and your network connection is active.'}
+            </p>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setStartupTimedOut(false);
+                refreshUser({ isRetry: true });
+              }}
+              className="flex-1 h-10 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold cursor-pointer transition-colors"
+            >
+              Retry Connection
+            </button>
+            <button
+              type="button"
+              onClick={clearStartupErrorAndLogin}
+              className="flex-1 h-10 rounded-xl border border-[#CBD5E1] dark:border-[#304363] text-xs font-semibold text-[#334155] dark:text-[#E2E8F0] hover:bg-slate-50 dark:hover:bg-[#1E2E4A] cursor-pointer transition-colors"
+            >
+              Go to Sign In
+            </button>
+          </div>
+        </div>
+      </div>
     );
   }
 

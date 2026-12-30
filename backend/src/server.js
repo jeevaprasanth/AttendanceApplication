@@ -25,6 +25,9 @@ import updatesRoutes from './routes/updatesRoutes.js';
 import avatarRoutes from './routes/avatarRoutes.js';
 import orgTreeRoutes from './routes/orgTreeRoutes.js';
 import regularizationRoutes from './routes/regularizationRoutes.js';
+import dprRoutes from './routes/dprRoutes.js';
+import activityRoutes from './routes/activityRoutes.js';
+import notificationRoutes from './routes/notificationRoutes.js';
 import communicationRoutes, { startScheduledMessageWorker } from './routes/communicationRoutes.js';
 import taskRoutes from './routes/taskRoutes.js';
 import { initCommunicationSocket } from './socket/communicationSocket.js';
@@ -129,6 +132,9 @@ app.use('/api/updates', updatesRoutes);
 app.use('/api/avatars', avatarRoutes);
 app.use('/api/org-tree', orgTreeRoutes);
 app.use('/api/regularizations', regularizationRoutes);
+app.use('/api/dpr', dprRoutes);
+app.use('/api/activities', activityRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.use((err, _req, res, _next) => {
   console.error('[API Error]', err);

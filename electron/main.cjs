@@ -5,6 +5,7 @@ const {
   Tray,
   desktopCapturer,
   ipcMain,
+  nativeImage,
   Notification,
   powerMonitor,
   session,
@@ -460,6 +461,17 @@ function createMainWindow() {
     });
   }
 
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
+    logUpdater('WARN', `Renderer failed to load (${errorCode}): ${errorDescription}`, validatedURL);
+    if (!app.isPackaged && String(validatedURL || '').startsWith(devUrl) && fs.existsSync(distIndex)) {
+      mainWindow.loadFile(distIndex).catch(() => {});
+    }
+  });
+
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    logUpdater('ERROR', `Renderer process gone: ${details?.reason || 'unknown'}`, `exitCode=${details?.exitCode}`);
+  });
+
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) {
       shell.openExternal(url);
@@ -503,9 +515,15 @@ function createMainWindow() {
     }
   });
 
-  mainWindow.on('close', () => {
-    console.log('[Lifecycle] Main window close requested — exiting application.');
-    isQuitting = true;
+  mainWindow.on('close', (event) => {
+    if (!isQuitting) {
+      event.preventDefault();
+      ensureSystemTray();
+      mainWindow.hide();
+      console.log('[Lifecycle] Main window hidden to system tray — background notifications active.');
+      return;
+    }
+    console.log('[Lifecycle] Explicit quit — exiting application.');
     if (soundWindow && !soundWindow.isDestroyed()) {
       soundWindow.destroy();
       soundWindow = null;
@@ -778,6 +796,35 @@ ipcMain.handle('desktop:focusWindow', () => {
   mainWindow.focus();
   mainWindow.flashFrame(false);
   return true;
+});
+
+ipcMain.handle('desktop:setUnreadBadge', (_event, payload = {}) => {
+  const count = Math.max(0, Number(payload?.count || 0));
+  const dataUrl = payload?.dataUrl || null;
+  try {
+    if (typeof app.setBadgeCount === 'function') {
+      app.setBadgeCount(count);
+    }
+  } catch {
+    // ignore on platforms without setBadgeCount
+  }
+  if (!mainWindow || mainWindow.isDestroyed() || typeof mainWindow.setOverlayIcon !== 'function') {
+    return { ok: false };
+  }
+  try {
+    if (count > 0 && dataUrl) {
+      const img = nativeImage.createFromDataURL(String(dataUrl));
+      mainWindow.setOverlayIcon(
+        img.isEmpty() ? null : img,
+        `${count} unread message${count === 1 ? '' : 's'}`
+      );
+    } else {
+      mainWindow.setOverlayIcon(null, '');
+    }
+    return { ok: true, count };
+  } catch {
+    return { ok: false };
+  }
 });
 
 ipcMain.handle('desktop:getMediaAccessStatus', () => {

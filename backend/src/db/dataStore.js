@@ -30,6 +30,9 @@ function mapUserRow(r, assignedProjects = []) {
     assigned_project_id: r.ProjectId,
     assigned_project_ids: normalizedProjects.map((p) => p.id),
     assigned_projects: normalizedProjects,
+    current_working_project_id: r.CurrentProjectId || r.ProjectId || null,
+    current_working_project_name: r.CurrentProjectName || r.ProjectName || '',
+    current_working_project_code: r.CurrentProjectCode || r.ProjectCode || '',
     role_id: r.RoleId,
     reporting_manager: r.ReportingManager,
     reporting_manager_id: r.ReportingManagerId ? Number(r.ReportingManagerId) : null,
@@ -60,18 +63,20 @@ function mapUserRow(r, assignedProjects = []) {
 const USER_SELECT_COLUMNS = `
   SELECT
     u.Id, u.EmployeeName, u.PSNumber, u.Username, u.PasswordHash, u.MustChangePassword,
-    u.Email, u.MobileNumber, u.Designation, u.DepartmentId, u.ProjectId, u.RoleId,
+    u.Email, u.MobileNumber, u.Designation, u.DepartmentId, u.ProjectId, u.CurrentProjectId, u.RoleId,
     u.ReportingManager, u.ReportingManagerId, u.ReportingManagerDesignation, u.ContractorName, u.ProfileImageUrl,
     u.JoiningDate, u.EmploymentType, u.WorkLocation, u.Status, u.CasualLeaveBalance, u.SickLeaveBalance,
     u.EarnedLeaveBalance, u.MonthlyLeaveEntitlement, u.MenstrualLeaveBalance, u.OptionalLeaveBalance, u.CarryForwardLeave,
     u.AuthProvider, u.ExternalSsoId,
     r.RoleName,
     d.DepartmentName, d.DepartmentCode,
-    p.ProjectName, p.ProjectCode, p.Status AS ProjectStatus
+    p.ProjectName, p.ProjectCode, p.Status AS ProjectStatus,
+    cp.ProjectName AS CurrentProjectName, cp.ProjectCode AS CurrentProjectCode
   FROM users u
   INNER JOIN roles r ON u.RoleId = r.Id
   INNER JOIN departments d ON u.DepartmentId = d.Id
   LEFT JOIN projects p ON u.ProjectId = p.Id AND p.IsDeleted = 0
+  LEFT JOIN projects cp ON u.CurrentProjectId = cp.Id AND cp.IsDeleted = 0
 `;
 
 async function loadUserProjectsMap(userId = null) {

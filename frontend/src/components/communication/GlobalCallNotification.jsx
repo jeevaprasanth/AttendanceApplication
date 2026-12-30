@@ -18,6 +18,8 @@ import {
   AppWindow,
   Loader2,
   RefreshCw,
+  Settings,
+  Volume2,
 } from 'lucide-react';
 import { useCommunication } from '../../context/CommunicationContext.jsx';
 import UserAvatar from '../common/UserAvatar.jsx';
@@ -37,6 +39,29 @@ export default function GlobalCallNotification() {
   const {
     incomingCall,
     activeCall,
+    heldCall,
+    remoteOnHold,
+    switchCalls,
+    dismissNoAnswer,
+    rcIncomingRequest,
+    rcPendingRequest,
+    rcActiveOwner,
+    rcActiveViewer,
+    requestRemoteControl,
+    allowRemoteControl,
+    denyRemoteControl,
+    revokeRemoteControl,
+    releaseRemoteControl,
+    audioInputDevices,
+    audioOutputDevices,
+    selectedMicId,
+    selectedSpeakerId,
+    audioSettingsOpen,
+    setAudioSettingsOpen,
+    refreshAudioDevices,
+    selectMicDevice,
+    selectSpeakerDevice,
+    testSpeaker,
     callMinimized,
     setCallMinimized,
     callMaximized,
@@ -165,14 +190,32 @@ export default function GlobalCallNotification() {
                   {activeCall.peerUser?.employee_name}
                 </div>
                 <div className="text-[10.5px] text-slate-400 tabular-nums">
-                  {activeCall.status === 'CONNECTED'
+                  {activeCall.status === 'NO_ANSWER'
+                    ? 'No Answer · Currently Unavailable'
+                    : remoteOnHold
+                    ? 'On Hold'
+                    : activeCall.status === 'CONNECTED'
                     ? `Connected · ${formatDuration(callSeconds)}`
                     : 'Calling...'}
                   {isScreenSharing && ' · You are sharing'}
+                  {(rcActiveOwner || rcActiveViewer) && ' · Remote Control Active'}
                 </div>
               </div>
             </div>
             <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  refreshAudioDevices?.();
+                  setAudioSettingsOpen((v) => !v);
+                }}
+                title="Audio Device Settings"
+                className={`p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer ${
+                  audioSettingsOpen ? 'text-[#60A5FA] bg-slate-800' : 'text-slate-300 hover:text-white'
+                }`}
+              >
+                <Settings className="w-4 h-4" />
+              </button>
               <button
                 type="button"
                 onClick={() => setCallMaximized((v) => !v)}
@@ -226,7 +269,11 @@ export default function GlobalCallNotification() {
                     {activeCall.peerUser?.employee_name || 'Employee'}
                   </div>
                   <div className="text-xs text-slate-400 mt-1">
-                    {activeCall.status === 'CONNECTED'
+                    {activeCall.status === 'NO_ANSWER'
+                      ? `${activeCall.peerUser?.employee_name || 'Employee'} is currently unavailable. Please try again later.`
+                      : remoteOnHold
+                      ? 'Call placed on hold by the other participant'
+                      : activeCall.status === 'CONNECTED'
                       ? activeCall.callType === 'VIDEO'
                         ? 'Waiting for remote video or shared screen...'
                         : 'Audio call connected · No screen being shared yet'
@@ -252,10 +299,118 @@ export default function GlobalCallNotification() {
                 You are sharing your screen
               </span>
             )}
+            {(rcActiveOwner || rcActiveViewer) && (
+              <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-amber-600 text-white text-[10.5px] font-bold shadow">
+                Remote Control Active
+              </span>
+            )}
           </div>
 
+          {/* Held Call Switch Bar */}
+          {heldCall && (
+            <div className="px-4 py-2 bg-slate-800/95 border-t border-slate-700 flex items-center justify-between gap-2 text-xs shrink-0">
+              <span className="truncate text-slate-200">
+                On Hold: <strong>{heldCall.peerUser?.employee_name}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={switchCalls}
+                className="px-2.5 py-1 rounded-[7px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[11px] font-semibold cursor-pointer shrink-0"
+              >
+                Switch Call
+              </button>
+            </div>
+          )}
+
+          {/* Remote Control Incoming Permission Banner (Screen Owner) */}
+          {rcIncomingRequest && (
+            <div className="px-4 py-2.5 bg-amber-950/90 border-t border-amber-700/70 flex items-center justify-between gap-2 text-xs shrink-0">
+              <span className="truncate text-amber-100">
+                <strong>{rcIncomingRequest.fromUser?.employee_name || 'Employee'}</strong> wants to control your screen.
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={denyRemoteControl}
+                  className="px-2.5 py-1 rounded-[7px] bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Deny
+                </button>
+                <button
+                  type="button"
+                  onClick={allowRemoteControl}
+                  className="px-2.5 py-1 rounded-[7px] bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Allow
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Audio Device Settings Bar (System Default + Available Mics/Speakers) */}
+          {audioSettingsOpen && (
+            <div className="px-4 py-3 bg-slate-900/95 border-t border-slate-700 space-y-2.5 text-xs shrink-0">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                    Microphone
+                  </label>
+                  <select
+                    value={selectedMicId}
+                    onChange={(e) => selectMicDevice(e.target.value)}
+                    className="w-full h-8 px-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"
+                  >
+                    <option value="">System Default</option>
+                    {audioInputDevices.map((d) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
+                    Speaker
+                  </label>
+                  <select
+                    value={selectedSpeakerId}
+                    onChange={(e) => selectSpeakerDevice(e.target.value)}
+                    className="w-full h-8 px-2 rounded-lg bg-slate-800 border border-slate-600 text-xs text-white"
+                  >
+                    <option value="">System Default</option>
+                    {audioOutputDevices.map((d) => (
+                      <option key={d.deviceId} value={d.deviceId}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={testSpeaker}
+                  className="h-7 px-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Volume2 className="w-3.5 h-3.5" />
+                  Test Speaker
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Controls */}
-          <div className="px-4 py-3 bg-slate-900 border-t border-slate-800 flex items-center justify-center gap-2.5 shrink-0">
+          <div className="px-4 py-3 bg-slate-900 border-t border-slate-800 flex flex-wrap items-center justify-center gap-2 shrink-0">
+            {activeCall.status === 'NO_ANSWER' ? (
+              <button
+                type="button"
+                onClick={dismissNoAnswer}
+                className="h-10 px-5 rounded-full bg-slate-700 hover:bg-slate-600 text-xs font-semibold text-white cursor-pointer"
+              >
+                Dismiss
+              </button>
+            ) : (
+              <>
             <button
               type="button"
               onClick={toggleMic}
@@ -298,6 +453,35 @@ export default function GlobalCallNotification() {
                 </>
               )}
             </button>
+            {/* Remote Control Action Buttons */}
+            {rcActiveOwner && (
+              <button
+                type="button"
+                onClick={revokeRemoteControl}
+                className="h-10 px-3 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+              >
+                Revoke Control
+              </button>
+            )}
+            {!isScreenSharing && hasRemoteVideo && !rcActiveViewer && (
+              <button
+                type="button"
+                disabled={rcPendingRequest}
+                onClick={requestRemoteControl}
+                className="h-10 px-3 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
+              >
+                {rcPendingRequest ? 'Waiting...' : 'Request Control'}
+              </button>
+            )}
+            {rcActiveViewer && (
+              <button
+                type="button"
+                onClick={releaseRemoteControl}
+                className="h-10 px-3 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
+              >
+                Release Control
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setCallMaximized((v) => !v)}
@@ -315,6 +499,8 @@ export default function GlobalCallNotification() {
               <PhoneOff className="w-4 h-4" />
               End Call
             </button>
+              </>
+            )}
           </div>
         </div>
       )}

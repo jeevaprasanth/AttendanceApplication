@@ -37,7 +37,36 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useConfirm } from '../../context/ConfirmContext.jsx';
 import { useSettings } from '../../context/SettingsContext.jsx';
 import { useCommunication } from '../../context/CommunicationContext.jsx';
+import { apiRequest } from '../../utils/api.js';
 import UserAvatar from '../common/UserAvatar.jsx';
+
+function renderTaskbarBadgeDataUrl(count) {
+  if (!count || count <= 0) return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, 32, 32);
+    ctx.fillStyle = '#EF4444';
+    ctx.beginPath();
+    ctx.arc(16, 16, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#FFFFFF';
+    const label = count > 99 ? '99+' : String(count);
+    ctx.font = label.length >= 3 ? 'bold 11px Arial' : label.length === 2 ? 'bold 14px Arial' : 'bold 17px Arial';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 16, 17);
+    return canvas.toDataURL('image/png');
+  } catch {
+    return null;
+  }
+}
 
 export const USER_SETTINGS_MENU = [
   { id: 'appearance', label: 'Appearance', labelKey: 'settings.appearance', icon: Palette },
@@ -46,6 +75,7 @@ export const USER_SETTINGS_MENU = [
   { id: 'language', label: 'Language', labelKey: 'settings.language', icon: Globe },
   { id: 'accessibility', label: 'Accessibility', labelKey: 'settings.accessibility', icon: Accessibility },
   { id: 'about', label: 'About Application', labelKey: 'settings.about', icon: Info },
+  { id: 'sign_out', label: 'Sign Out', labelKey: 'nav.signOut', icon: LogOut, danger: true },
 ];
 
 export const ADMIN_SETTINGS_MENU = [
@@ -55,6 +85,7 @@ export const ADMIN_SETTINGS_MENU = [
   { id: 'appearance', label: 'Appearance', labelKey: 'settings.appearance', icon: Palette },
   { id: 'language', label: 'Language', labelKey: 'settings.language', icon: Globe },
   { id: 'about', label: 'About Application', labelKey: 'settings.about', icon: Info },
+  { id: 'sign_out', label: 'Sign Out', labelKey: 'nav.signOut', icon: LogOut, danger: true },
 ];
 
 export const ADMIN_NAV_GROUPS = [
@@ -161,7 +192,50 @@ export default function Sidebar({
   const settingsCtx = useSettings();
   const commCtx = useCommunication();
   const unreadCount = Number(commCtx?.totalUnread || 0);
+  const [badges, setBadges] = useState({ communication: 0, leaves: 0, attendance: 0, total: 0 });
   const t = settingsCtx?.t || ((_k, f) => f);
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    let active = true;
+    const fetchBadges = async () => {
+      try {
+        const res = await apiRequest('/notifications/summary');
+        if (!active || !res) return;
+        const commTotal = Math.max(Number(res.communication || 0), unreadCount);
+        const leavesTotal = Number(res.leaves || 0);
+        const attTotal = Number(res.attendance || 0);
+        const grandTotal = commTotal + leavesTotal + attTotal;
+        setBadges({
+          communication: commTotal,
+          leaves: leavesTotal,
+          attendance: attTotal,
+          total: grandTotal,
+        });
+        if (window.electronAPI?.setUnreadBadge) {
+          const dataUrl = grandTotal > 0 ? renderTaskbarBadgeDataUrl(grandTotal) : null;
+          window.electronAPI.setUnreadBadge(grandTotal, dataUrl).catch?.(() => {});
+        }
+      } catch {
+        // non-fatal
+      }
+    };
+    fetchBadges();
+    const timer = setInterval(fetchBadges, 30000);
+    const onRefresh = () => fetchBadges();
+    window.addEventListener('attendflow:data-changed', onRefresh);
+    window.addEventListener('attendflow:comm-task', onRefresh);
+    window.addEventListener('attendflow:notification', onRefresh);
+    window.addEventListener('focus', onRefresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('attendflow:data-changed', onRefresh);
+      window.removeEventListener('attendflow:comm-task', onRefresh);
+      window.removeEventListener('attendflow:notification', onRefresh);
+      window.removeEventListener('focus', onRefresh);
+    };
+  }, [user?.id, unreadCount]);
   const navGroups = isAdmin ? ADMIN_NAV_GROUPS : USER_NAV_GROUPS;
   const settingsMenu = isAdmin ? ADMIN_SETTINGS_MENU : USER_SETTINGS_MENU;
   const [settingsExpanded, setSettingsExpanded] = useState(false);
@@ -328,14 +402,30 @@ export default function Sidebar({
                                   <button
                                     key={sub.id}
                                     type="button"
-                                    onClick={() => {
+                                    onClick={async () => {
+                                      if (sub.id === 'sign_out') {
+                                        const ok = await confirm({
+                                          title: 'Confirm Action',
+                                          message: 'Are you sure you want to sign out?',
+                                          confirmText: 'Confirm',
+                                          cancelText: 'Cancel',
+                                          variant: 'warning',
+                                          icon: 'logout',
+                                        });
+                                        if (!ok) return;
+                                        onCloseMobile?.();
+                                        logout();
+                                        return;
+                                      }
                                       onOpenSetting?.(sub.id);
                                       onCloseMobile?.();
                                     }}
                                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[10px] text-[12.5px] transition-all cursor-pointer text-left ${
-                                      subActive
-                                        ? 'bg-[#2563EB] text-white font-semibold shadow-sm'
-                                        : 'text-blue-50/75 hover:text-white hover:bg-white/[0.08]'
+                                      sub.danger
+                                        ? 'text-rose-200 hover:text-white hover:bg-rose-500/25 border-t border-white/10 mt-1 pt-2'
+                                        : subActive
+                                          ? 'bg-[#2563EB] text-white font-semibold shadow-sm'
+                                          : 'text-blue-50/75 hover:text-white hover:bg-white/[0.08]'
                                     }`}
                                   >
                                     <SubIcon className="w-3.5 h-3.5 shrink-0 opacity-90" />
@@ -388,15 +478,26 @@ export default function Sidebar({
                     <span className={`truncate flex-1 text-left ${collapsed ? 'md:hidden' : ''}`}>
                       {label}
                     </span>
-                    {item.id === 'communication' && unreadCount > 0 && (
-                      <span
-                        className={`shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm ${
-                          collapsed ? 'md:absolute md:top-1 md:right-1 md:min-w-[16px] md:h-4 md:px-1 md:text-[9px]' : ''
-                        }`}
-                      >
-                        {unreadCount > 99 ? '99+' : unreadCount}
-                      </span>
-                    )}
+                    {(() => {
+                      const itemBadge =
+                        item.id === 'communication'
+                          ? badges.communication
+                          : item.id === 'admin-leaves' || item.id === 'user-leaves'
+                            ? badges.leaves
+                            : item.id === 'admin-attendance' || item.id === 'user-history'
+                              ? badges.attendance
+                              : 0;
+                      if (!itemBadge || itemBadge <= 0) return null;
+                      return (
+                        <span
+                          className={`shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center shadow-sm ${
+                            collapsed ? 'md:absolute md:top-1 md:right-1 md:min-w-[16px] md:h-4 md:px-1 md:text-[9px]' : ''
+                          }`}
+                        >
+                          {itemBadge > 99 ? '99+' : itemBadge}
+                        </span>
+                      );
+                    })()}
                   </button>
                 );
               })}
@@ -449,28 +550,6 @@ export default function Sidebar({
               </div>
             </button>
           )}
-
-          <button
-            type="button"
-            title="Sign Out"
-            onClick={async () => {
-              const ok = await confirm({
-                title: 'Confirm Action',
-                message: 'Are you sure you want to sign out?',
-                confirmText: 'Confirm',
-                cancelText: 'Cancel',
-                variant: 'warning',
-                icon: 'logout',
-              });
-              if (!ok) return;
-              onCloseMobile?.();
-              logout();
-            }}
-            className="w-full min-h-[38px] flex items-center justify-center gap-2 px-3 rounded-[12px] bg-white/[0.09] hover:bg-rose-500/25 border border-white/15 text-xs font-semibold text-blue-50 hover:text-rose-100 transition-all duration-200 active:scale-[0.98] cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5 shrink-0" />
-            <span className={collapsed ? 'md:hidden' : ''}>{t('nav.signOut', 'Sign Out')}</span>
-          </button>
         </div>
       </aside>
 

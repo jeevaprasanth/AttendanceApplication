@@ -1,13 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Check, X, Clock, RefreshCw } from 'lucide-react';
+import { Check, X, FileText, RefreshCw, Eye } from 'lucide-react';
 import { apiRequest } from '../../utils/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { formatHoursMinutes } from '../../utils/formatDuration.js';
 import StatusBadge from '../common/StatusBadge.jsx';
 import PaginationBar from '../common/PaginationBar.jsx';
 import EmptyState from '../common/EmptyState.jsx';
+import CenteredModal from '../common/CenteredModal.jsx';
 
 const PAGE_SIZE = 10;
+
+function fmtDateTime(ts) {
+  if (!ts) return '-';
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) return String(ts);
+  return d.toLocaleString([], {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export default function AdminRegularizationsPanel({ onReviewed }) {
   const { showToast } = useToast();
@@ -16,6 +29,7 @@ export default function AdminRegularizationsPanel({ onReviewed }) {
   const [remarksMap, setRemarksMap] = useState({});
   const [busyId, setBusyId] = useState(null);
   const [page, setPage] = useState(1);
+  const [selectedReq, setSelectedReq] = useState(null);
 
   const loadItems = useCallback(async () => {
     setLoading(true);
@@ -23,7 +37,7 @@ export default function AdminRegularizationsPanel({ onReviewed }) {
       const res = await apiRequest('/regularizations/admin');
       setItems(res.regularizations || []);
     } catch (err) {
-      showToast(err.message || 'Unable to load regularization requests.', 'error');
+      showToast(err.message || 'Unable to load Missed Report requests.', 'error');
     } finally {
       setLoading(false);
     }
@@ -31,6 +45,17 @@ export default function AdminRegularizationsPanel({ onReviewed }) {
 
   useEffect(() => {
     loadItems();
+    let timer = null;
+    const onSync = (e) => {
+      if (!['regularizations', 'dpr', 'attendance', 'reconnect'].includes(e.detail?.scope)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(loadItems, 300);
+    };
+    window.addEventListener('attendflow:data-changed', onSync);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('attendflow:data-changed', onSync);
+    };
   }, [loadItems]);
 
   useEffect(() => {
@@ -49,6 +74,7 @@ export default function AdminRegularizationsPanel({ onReviewed }) {
         },
       });
       showToast(res.message || `Request ${status.toLowerCase()}.`, 'success');
+      if (selectedReq?.id === id) setSelectedReq(null);
       await loadItems();
       onReviewed?.();
     } catch (err) {
@@ -66,18 +92,15 @@ export default function AdminRegularizationsPanel({ onReviewed }) {
       <div className="px-4 py-3.5 sm:px-5 sm:py-4 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-[10px] bg-blue-50 border border-blue-200/70 text-[#2563EB] flex items-center justify-center shrink-0">
-            <Clock className="w-4 h-4" />
+            <FileText className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-sm font-semibold text-[#0F172A]">
-                Missed Punch Requests
-              </h2>
-              <span className="text-xs font-semibold text-[#64748B] bg-slate-100 px-2.5 py-0.5 rounded-full">
-                {items.length}
-              </span>
-            </div>
-            
+          <div className="min-w-0 flex items-center gap-2 flex-wrap">
+            <h2 className="text-sm font-semibold text-[#0F172A]">
+              Missed Report Requests
+            </h2>
+            <span className="text-xs font-semibold text-[#64748B] bg-slate-100 px-2.5 py-0.5 rounded-full">
+              {items.length}
+            </span>
           </div>
         </div>
         <button
@@ -97,93 +120,96 @@ export default function AdminRegularizationsPanel({ onReviewed }) {
           plain
           compact
           message="No Records Found"
-          subtext="No regularization requests from your assigned employees."
+          subtext="No Missed Report requests from your assigned employees."
         />
       ) : (
         <div
           tabIndex={0}
           role="region"
-          aria-label="Missed punch requests"
+          aria-label="Missed report requests"
           className="table-scroll-region"
         >
-          <table className="saas-table min-w-[920px]">
+          <table className="saas-table min-w-[1200px] text-xs">
             <thead>
               <tr>
-                <th>Employee</th>
-                <th>Attendance Date</th>
-                <th>Existing Punch</th>
-                <th>Requested Punch</th>
-                <th className="text-center">Working Hours</th>
-                <th>Employee Remarks</th>
-                <th className="text-center">Status</th>
-                <th>Actions</th>
+                <th className="text-left">PS Number</th>
+                <th className="text-left">Employee Name</th>
+                <th className="text-left">Department</th>
+                <th className="text-left">Missed Reporting Date</th>
+                <th className="text-left">Project</th>
+                <th className="text-left">Assigned Task</th>
+                <th className="text-left">Work Description</th>
+                <th className="text-left">Submitted Time</th>
+                <th className="text-center">Request Status</th>
+                <th className="text-left">Actions</th>
               </tr>
             </thead>
             <tbody>
               {pagedItems.map((r) => (
                 <tr key={r.id}>
-                  <td>
-                    <div className="font-semibold text-xs text-[#0F172A]">
-                      {r.employee_name}
-                    </div>
-                    <div className="text-[11px] text-[#64748B]">{r.ps_number}</div>
+                  <td className="font-bold text-[#2563EB] tabular-nums whitespace-nowrap">{r.ps_number || '-'}</td>
+                  <td className="font-semibold text-[#0F172A] whitespace-nowrap">{r.employee_name || '-'}</td>
+                  <td className="text-[#475569] dark:text-[#CBD5E1]">{r.department_name || '-'}</td>
+                  <td className="tabular-nums text-[#0F172A] whitespace-nowrap">{r.attendance_date}</td>
+                  <td className="text-[#475569] dark:text-[#CBD5E1]">{r.project_name || '-'}</td>
+                  <td className="text-[#475569] dark:text-[#CBD5E1] max-w-[160px] truncate" title={r.task_titles}>
+                    {r.task_titles || '-'}
                   </td>
-                  <td className="tabular-nums text-xs text-[#0F172A] whitespace-nowrap">
-                    {r.attendance_date}
+                  <td className="text-[#334155] dark:text-[#E2E8F0] max-w-[220px] truncate" title={r.work_description}>
+                    {r.work_description || '-'}
                   </td>
-                  <td className="tabular-nums text-[11px] text-[#64748B] whitespace-nowrap">
-                    In: {r.original_punch_in?.slice(0, 5) || '—'} · Out:{' '}
-                    {r.original_punch_out?.slice(0, 5) || '—'}
+                  <td className="tabular-nums text-[#64748B] whitespace-nowrap">
+                    {fmtDateTime(r.submitted_at)}
                   </td>
-                  <td className="tabular-nums text-[11px] font-semibold text-[#0F172A] whitespace-nowrap">
-                    In: {r.requested_punch_in?.slice(0, 5) || '—'} · Out:{' '}
-                    {r.requested_punch_out?.slice(0, 5) || '—'}
-                  </td>
-                  <td className="text-center tabular-nums font-semibold text-xs text-[#0F172A]">
-                    {formatHoursMinutes(r.total_working_hours)}
-                  </td>
-                  <td className="text-xs text-[#64748B] max-w-[180px] truncate" title={r.remarks}>
-                    {r.remarks}
-                  </td>
-                  <td className="text-center">
+                  <td className="text-center whitespace-nowrap">
                     <StatusBadge status={r.status} />
                   </td>
                   <td>
-                    {r.status === 'Pending' ? (
-                      <div className="flex flex-col gap-1.5 min-w-[168px]">
+                    <div className="flex flex-col gap-1.5 min-w-[190px]">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedReq(r)}
+                          className="h-7 px-2 rounded-[8px] border border-[#CBD5E1] dark:border-[#304363] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1E2E4A]"
+                        >
+                          <Eye className="w-3 h-3" />
+                          View
+                        </button>
+                        {r.status === 'Pending' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleReview(r.id, 'Approved')}
+                              className="flex-1 h-7 px-2 rounded-[8px] bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Check className="w-3 h-3" />
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busyId === r.id}
+                              onClick={() => handleReview(r.id, 'Rejected')}
+                              className="flex-1 h-7 px-2 rounded-[8px] bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <X className="w-3 h-3" />
+                              Reject
+                            </button>
+                          </>
+                        )}
+                      </div>
+                      {r.status === 'Pending' && (
                         <input
                           type="text"
-                          placeholder="Manager remarks..."
+                          placeholder="Admin remarks..."
                           value={remarksMap[r.id] || ''}
                           onChange={(e) =>
                             setRemarksMap((m) => ({ ...m, [r.id]: e.target.value }))
                           }
                           className="h-7 px-2 rounded-[8px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#111B30] text-[11px]"
                         />
-                        <div className="flex gap-1.5">
-                          <button
-                            type="button"
-                            disabled={busyId === r.id}
-                            onClick={() => handleReview(r.id, 'Approved')}
-                            className="flex-1 h-7 px-2 rounded-[8px] bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                          >
-                            <Check className="w-3 h-3" />
-                            Approve
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyId === r.id}
-                            onClick={() => handleReview(r.id, 'Rejected')}
-                            className="flex-1 h-7 px-2 rounded-[8px] bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
-                          >
-                            <X className="w-3 h-3" />
-                            Reject
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="text-xs text-[#64748B]">{r.manager_remarks || '—'}</span>
-                    )}
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -199,6 +225,67 @@ export default function AdminRegularizationsPanel({ onReviewed }) {
         pageSize={PAGE_SIZE}
         onPageChange={setPage}
       />
+
+      {/* Detail View Modal */}
+      <CenteredModal
+        open={Boolean(selectedReq)}
+        onClose={() => setSelectedReq(null)}
+        title="Missed Report Request Details"
+        maxWidthClass="max-w-lg"
+      >
+        {selectedReq && (
+          <div className="p-5 space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="app-subcard p-3">
+                <div className="text-[#64748B]">Employee</div>
+                <div className="font-bold text-[#0F172A] dark:text-white mt-0.5">
+                  {selectedReq.employee_name} ({selectedReq.ps_number})
+                </div>
+              </div>
+              <div className="app-subcard p-3">
+                <div className="text-[#64748B]">Missed Reporting Date</div>
+                <div className="font-bold text-[#0F172A] dark:text-white mt-0.5 tabular-nums">
+                  {selectedReq.attendance_date}
+                </div>
+              </div>
+              <div className="app-subcard p-3">
+                <div className="text-[#64748B]">Project</div>
+                <div className="font-semibold text-[#0F172A] dark:text-white mt-0.5">
+                  {selectedReq.project_name || '-'}
+                </div>
+              </div>
+              <div className="app-subcard p-3">
+                <div className="text-[#64748B]">Submitted Time</div>
+                <div className="font-semibold text-[#0F172A] dark:text-white mt-0.5 tabular-nums">
+                  {fmtDateTime(selectedReq.submitted_at)}
+                </div>
+              </div>
+            </div>
+            <div className="app-subcard p-3">
+              <div className="text-[#64748B]">Assigned Task</div>
+              <div className="font-semibold text-[#0F172A] dark:text-white mt-0.5">
+                {selectedReq.task_titles || '-'}
+              </div>
+            </div>
+            <div className="app-subcard p-3">
+              <div className="text-[#64748B]">Work Description</div>
+              <div className="text-[#334155] dark:text-[#E2E8F0] whitespace-pre-wrap mt-1 leading-relaxed">
+                {selectedReq.work_description || '-'}
+              </div>
+            </div>
+            <div className="flex items-center justify-between pt-2 border-t border-[#E2E8F0] dark:border-[#304363]">
+              <StatusBadge status={selectedReq.status} />
+              <button
+                type="button"
+                onClick={() => setSelectedReq(null)}
+                className="btn-secondary text-xs px-4 py-1.5"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </CenteredModal>
     </div>
   );
 }

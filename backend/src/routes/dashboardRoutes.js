@@ -485,6 +485,20 @@ router.get('/user', requireAuth, requirePasswordChanged, async (req, res) => {
       .sort((a, b) => String(b.date).localeCompare(String(a.date)))
       .slice(0, 6);
 
+    const leaveHistory = myLeaves
+      .map((l) => ({
+        id: l.id,
+        leave_type: l.leave_type,
+        start_date: toDateKey(l.start_date),
+        end_date: toDateKey(l.end_date),
+        days_count: Number(l.days_count || 0),
+        status: l.status,
+        reason: l.reason || '',
+        reviewed_at: l.reviewed_at || l.updated_at || null,
+        created_at: l.created_at || null,
+      }))
+      .sort((a, b) => String(b.start_date).localeCompare(String(a.start_date)) || Number(b.id) - Number(a.id));
+
     res.json({
       employee: req.user,
       todayDate: todayStr,
@@ -494,6 +508,7 @@ router.get('/user', requireAuth, requirePasswordChanged, async (req, res) => {
       authorizedProjectsMode: authorizedProjectInfo.mode,
       stats: {
         presentDays,
+        absentDays: monthAbsentCount,
         totalHours,
         totalRecords: myAttendance.length,
         attendancePercentage,
@@ -511,6 +526,7 @@ router.get('/user', requireAuth, requirePasswordChanged, async (req, res) => {
         totalApplicableDays,
       },
       recentActivity,
+      leaveHistory,
       recentAttendance: myAttendance.slice(0, 10).map(sanitizeDashboardAttendanceRow),
       leaveBalance: {
         casual: req.user.leave_balance_casual,

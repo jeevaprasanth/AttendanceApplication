@@ -501,6 +501,18 @@ export default function ProfilePage({ navContext }) {
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <ProfileInfoCard
+                  icon={Briefcase}
+                  label="Current Working Project"
+                  value={
+                    user?.current_working_project_name
+                      ? `${user.current_working_project_name}${user.current_working_project_code ? ` (${user.current_working_project_code})` : ''}`
+                      : assignedProjectName
+                  }
+                  accent="blue"
+                  delay={0.01}
+                  reducedMotion={prefersReducedMotion}
+                />
+                <ProfileInfoCard
                   icon={FolderKanban}
                   label="Project Name"
                   value={assignedProjectName}

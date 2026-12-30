@@ -6,7 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { getPool, withTransaction } from '../config/db.js';
 import { requireAuth, requirePasswordChanged } from '../middleware/auth.js';
-import { emitToUser } from '../socket/communicationSocket.js';
+import { emitToUser, emitAppSync } from '../socket/communicationSocket.js';
 
 const router = express.Router();
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -518,6 +518,11 @@ router.post('/', upload.single('attachment'), async (req, res, next) => {
       return { taskId };
     });
 
+    // Touch conversation updated_at so Recent Chats includes task assignments immediately
+    if (conversationId) {
+      await getPool().query('UPDATE chat_conversations SET updated_at = NOW() WHERE id = ?', [conversationId]).catch(() => {});
+    }
+
     // STRICT PRIVACY: notify ONLY each individual assigned employee via user room (never broadcast to group!)
     for (const aid of assigneeIds) {
       emitToUser(aid, 'comm:task_assigned', {
@@ -530,6 +535,8 @@ router.post('/', upload.single('attachment'), async (req, res, next) => {
         assignedBy: req.user.employee_name,
       });
     }
+    emitAppSync({ scope: 'org-tree', userIds: [...assigneeIds, Number(req.user.id)] });
+    emitAppSync({ scope: 'dpr', userIds: assigneeIds });
 
     res.status(201).json({ ok: true, taskId: result.taskId, assignedCount: assigneeIds.length });
   } catch (err) {
@@ -614,6 +621,7 @@ router.patch('/assignments/:assignmentId/status', async (req, res, next) => {
         updatedBy: req.user.employee_name,
       });
     }
+    emitAppSync({ scope: 'org-tree', userIds: [uid, notifyTarget].filter(Boolean) });
 
     res.json({ ok: true, status });
   } catch (err) {

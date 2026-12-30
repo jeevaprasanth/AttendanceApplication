@@ -1,10 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Clock3,
   CheckCircle2,
   Percent,
   CalendarClock,
+  CalendarX2,
   ArrowRight,
   ArrowRightCircle,
   PieChart as PieChartIcon,
@@ -26,7 +26,6 @@ import {
   Legend,
 } from 'recharts';
 import { apiRequest } from '../../utils/api.js';
-import { formatHoursMinutes } from '../../utils/formatDuration.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import AnimatedCounter from '../../components/common/AnimatedCounter.jsx';
@@ -35,8 +34,7 @@ import EmptyState from '../../components/common/EmptyState.jsx';
 import ChartContainer from '../../components/common/ChartContainer.jsx';
 import { useSearchDeepLink } from '../../utils/useSearchDeepLink.js';
 import { EASE_PREMIUM } from '../../components/common/MotionPrimitives.jsx';
-import DailyAttendanceControl3D from '../../components/dashboard/DailyAttendanceControl3D.jsx';
-import PunchOutProjectModal from '../../components/dashboard/PunchOutProjectModal.jsx';
+import DailyProgressReportCard from '../../components/dashboard/DailyProgressReportCard.jsx';
 
 const CHART_TOOLTIP_STYLE = {
   borderRadius: '12px',
@@ -63,32 +61,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
   const { scheme } = useTheme();
   const isDark = scheme === 'dark';
   const [data, setData] = useState(null);
-  const [now, setNow] = useState(new Date());
-  const pendingPunchRef = useRef({ action: null, date: null, key: null });
-
-  const getPunchRequestId = (action) => {
-    const todayKey = new Date().toISOString().slice(0, 10);
-    if (
-      pendingPunchRef.current.action === action &&
-      pendingPunchRef.current.date === todayKey &&
-      pendingPunchRef.current.key
-    ) {
-      return pendingPunchRef.current.key;
-    }
-    const nextKey =
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `punch-${action}-${Date.now()}`;
-    pendingPunchRef.current = { action, date: todayKey, key: nextKey };
-    return nextKey;
-  };
-  const [msg, setMsg] = useState({ type: '', text: '' });
-  const [busyAction, setBusyAction] = useState(null);
-  const [clockOffsetMs, setClockOffsetMs] = useState(0);
-  const [justPunchedIn, setJustPunchedIn] = useState(false);
-  const [justPunchedOut, setJustPunchedOut] = useState(false);
-  const [punchModalOpen, setPunchModalOpen] = useState(false);
-  const [punchModalError, setPunchModalError] = useState('');
+  const [dprHistory, setDprHistory] = useState([]);
   const [selectedMonth, setSelectedMonth] = useState(() => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
@@ -98,37 +71,15 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
 
   useSearchDeepLink(navContext);
 
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(t);
-  }, []);
-
-  const syncServerClock = (serverTs) => {
-    if (typeof serverTs === 'number' && Number.isFinite(serverTs)) {
-      setClockOffsetMs(serverTs - Date.now());
-    }
-  };
-
   const loadDashboard = async (monthOverride) => {
     const monthParam = monthOverride || selectedMonthRef.current;
     const qs = monthParam ? `?month=${encodeURIComponent(monthParam)}` : '';
-    const dashRes = await apiRequest(`/dashboard/user${qs}`);
-    syncServerClock(dashRes?.serverTimestamp);
+    const [dashRes, dprRes] = await Promise.all([
+      apiRequest(`/dashboard/user${qs}`),
+      apiRequest(`/dpr/my-history${qs}`).catch(() => ({ reports: [] })),
+    ]);
     setData(dashRes);
-  };
-
-  const refreshAuthorizedProjects = async () => {
-    const res = await apiRequest('/attendance/authorized-projects');
-    setData((prev) =>
-      prev
-        ? {
-            ...prev,
-            authorizedProjects: res?.projects || [],
-            authorizedProjectsMode: res?.mode || 'assigned',
-          }
-        : prev
-    );
-    return res;
+    setDprHistory(dprRes?.reports || []);
   };
 
   useEffect(() => {
@@ -137,7 +88,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
     let timer = null;
     const onDataChanged = (e) => {
       const scope = e.detail?.scope;
-      if (!['attendance', 'leaves', 'projects', 'reconnect'].includes(scope)) return;
+      if (!['dpr', 'attendance', 'leaves', 'projects', 'users', 'reconnect'].includes(scope)) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         loadDashboard(selectedMonthRef.current).catch(() => {});
@@ -149,89 +100,6 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
       window.removeEventListener('attendflow:data-changed', onDataChanged);
     };
   }, [selectedMonth]);
-
-  const handlePunchIn = async () => {
-    if (busyAction) return;
-    setBusyAction('in');
-    setMsg({ type: '', text: '' });
-    const clientRequestId = getPunchRequestId('in');
-    try {
-      const res = await apiRequest('/attendance/punch-in', {
-        method: 'POST',
-        body: JSON.stringify({ clientRequestId }),
-      });
-      syncServerClock(res?.serverTimestamp);
-      pendingPunchRef.current = { action: null, date: null, key: null };
-      const text = "You're Checked In! Have a Productive Day.";
-      setJustPunchedIn(true);
-      setMsg({ type: 'success', text });
-      showToast(text, 'success');
-      await loadDashboard();
-    } catch (err) {
-      setMsg({ type: 'error', text: err.message });
-      showToast(err.message || 'Punch in failed', 'error');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const handleOpenPunchOut = () => {
-    if (busyAction) return;
-    setPunchModalError('');
-    setMsg((prev) => (prev.type === 'error' ? { type: '', text: '' } : prev));
-    // Project selection is no longer required during Punch Out; execute directly
-    handleConfirmPunchOut(null);
-  };
-
-  const handleConfirmPunchOut = async (projectId) => {
-    if (busyAction) return;
-    const wasAlreadyPunchedOut = Boolean(data?.todayAttendance?.punch_out_time);
-    setBusyAction('out');
-    setPunchModalError('');
-    setMsg({ type: '', text: '' });
-    const clientRequestId = getPunchRequestId('out');
-    try {
-      const res = await apiRequest('/attendance/punch-out', {
-        method: 'POST',
-        body: JSON.stringify({ clientRequestId, projectId }),
-      });
-      syncServerClock(res?.serverTimestamp);
-      pendingPunchRef.current = { action: null, date: null, key: null };
-      setPunchModalOpen(false);
-      setJustPunchedOut(true);
-      const text = wasAlreadyPunchedOut
-        ? 'Punch Out Updated Successfully!'
-        : 'Great Work Today! See You Tomorrow.';
-      setMsg({ type: 'success', text });
-      showToast(text, 'success');
-      await loadDashboard();
-    } catch (err) {
-      const errMsg = err.message || 'Punch out failed';
-      if (!wasAlreadyPunchedOut) {
-        try {
-          const freshDash = await apiRequest('/dashboard/user');
-          if (freshDash?.todayAttendance?.punch_out_time) {
-            syncServerClock(freshDash?.serverTimestamp);
-            setData(freshDash);
-            pendingPunchRef.current = { action: null, date: null, key: null };
-            setPunchModalOpen(false);
-            setJustPunchedOut(true);
-            const recoveredText = 'Great Work Today! See You Tomorrow.';
-            setMsg({ type: 'success', text: recoveredText });
-            showToast(recoveredText, 'success');
-            return;
-          }
-        } catch {
-          // Ignore secondary probe error if server is still unreachable
-        }
-      }
-      setPunchModalError(errMsg);
-      setMsg({ type: 'error', text: errMsg });
-      showToast(errMsg, 'error');
-    } finally {
-      setBusyAction(null);
-    }
-  };
 
   if (!data) {
     return (
@@ -250,14 +118,9 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
 
   const {
     employee = {},
-    todayDate,
-    todayAttendance,
-    authorizedProjects = [],
-    authorizedProjectsMode = 'assigned',
     stats = {},
     charts = {},
-    recentActivity = [],
-    recentAttendance = [],
+    leaveHistory = [],
     leaveBalance = { casual: 0, sick: 0, earned: 0 },
     upcomingHolidays = [],
   } = data;
@@ -295,11 +158,10 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
       iconBg: 'bg-emerald-50 text-[#10B981] border-emerald-200/70',
     },
     {
-      label: 'Working Hours',
-      value: Math.round(stats.totalHours || 0),
-      suffix: 'h',
-      icon: Clock3,
-      iconBg: 'bg-amber-50 text-[#F59E0B] border-amber-200/70',
+      label: 'Absent Days',
+      value: stats.absentDays || 0,
+      icon: CalendarX2,
+      iconBg: 'bg-rose-50 text-[#EF4444] border-rose-200/70',
     },
     {
       label: 'Pending Leaves',
@@ -339,15 +201,9 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
     { label: 'Optional Leave', value: Number(leaveBalance.earned || 0), max: 18, color: chartPalette.amber },
   ];
 
-  const assignedProjectsDisplay =
-    Array.isArray(employee.assigned_projects) && employee.assigned_projects.length > 0
-      ? employee.assigned_projects.map((p) => p.project_name || p.project_code).join(', ')
-      : employee.project_name || 'Not Assigned';
-
-  const assignedProjectForTable =
-    Array.isArray(employee.assigned_projects) && employee.assigned_projects.length > 0
-      ? employee.assigned_projects.map((p) => p.project_name || p.project_code).join(', ')
-      : employee.project_name || 'Unassigned';
+  const currentWorkingProjectDisplay = employee.current_working_project_name
+    ? `${employee.current_working_project_name}${employee.current_working_project_code ? ` (${employee.current_working_project_code})` : ''}`
+    : employee.project_name || 'No Project Assigned';
 
   return (
     <div className="space-y-6 animate-page-enter">
@@ -374,7 +230,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Briefcase className="w-3.5 h-3.5 text-[#2563EB]" />
-                {assignedProjectsDisplay}
+                {currentWorkingProjectDisplay}
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <UserCheck className="w-3.5 h-3.5 text-[#2563EB]" />
@@ -410,19 +266,8 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
         </div>
       </div>
 
-      {/* Row 1A: Full-Width Dual Realistic 3D Analog Clocks (Punch In & Punch Out) */}
-      <DailyAttendanceControl3D
-        now={now}
-        clockOffsetMs={clockOffsetMs}
-        todayDate={todayDate}
-        todayAttendance={todayAttendance}
-        busyAction={busyAction}
-        feedback={msg}
-        justPunchedIn={justPunchedIn}
-        justPunchedOut={justPunchedOut}
-        onPunchIn={handlePunchIn}
-        onOpenPunchOut={handleOpenPunchOut}
-      />
+      {/* Row 1A: Daily Progress Report (DPR) Attendance Submission Card */}
+      <DailyProgressReportCard onSubmitted={() => loadDashboard(selectedMonthRef.current)} />
 
       {/* Row 1B: 4 Personal KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -687,30 +532,39 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
           <div className="flex items-center justify-between gap-2 mb-4">
             <div>
               <h3 className="text-base font-semibold text-[#0F172A]">Personal Activity</h3>
-              
+              <p className="text-[11px] text-[#64748B] mt-0.5">Leave history &amp; approval status</p>
             </div>
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-blue-50 text-[#2563EB] border border-blue-200/70 tabular-nums">
+              {leaveHistory.length} Record{leaveHistory.length === 1 ? '' : 's'}
+            </span>
           </div>
 
-          <div className={`flex-1 space-y-3 ${recentActivity.length === 0 ? 'flex flex-col justify-center' : ''}`}>
-            {recentActivity.length === 0 ? (
-              <EmptyState message="No Records Found" subtext="Your punches and leave activity will appear here." compact />
+          <div className={`flex-1 space-y-2.5 overflow-y-auto max-h-64 pr-1 ${leaveHistory.length === 0 ? 'flex flex-col justify-center' : ''}`}>
+            {leaveHistory.length === 0 ? (
+              <EmptyState message="No Leave Records" subtext="Your applied and approved leaves will appear here." compact />
             ) : (
-              recentActivity.slice(0, 5).map((item) => (
-                <div key={item.id} className="flex items-start gap-3 pb-2.5 border-b border-[#E2E8F0] last:border-b-0 last:pb-0">
-                  <ArrowRightCircle className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" />
-                  <div className="min-w-0 flex-1">
+              leaveHistory.slice(0, 8).map((lv) => {
+                const reviewedDate = lv.reviewed_at ? String(lv.reviewed_at).slice(0, 10) : '';
+                return (
+                  <div
+                    key={lv.id}
+                    className="p-2.5 rounded-[10px] bg-[#F8FAFC] dark:bg-[#0F172A]/40 border border-[#E2E8F0] dark:border-[#2A3B59] space-y-1"
+                  >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#0F172A] truncate">
-                        {item.title}
+                      <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate">
+                        {lv.leave_type} ({lv.days_count} day{Number(lv.days_count) === 1 ? '' : 's'})
                       </span>
-                      <span className="text-[11px] font-medium text-[#64748B] shrink-0 tabular-nums">
-                        {item.date}
-                      </span>
+                      <StatusBadge status={lv.status} />
                     </div>
-                    <p className="text-xs text-[#64748B] mt-0.5 truncate">{item.detail}</p>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#64748B] tabular-nums">
+                      <span>{lv.start_date} → {lv.end_date}</span>
+                      {reviewedDate && (lv.status === 'Approved' || lv.status === 'Rejected') && (
+                        <span>{lv.status}: {reviewedDate}</span>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
 
@@ -791,12 +645,12 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
         </div>
       </div>
 
-      {/* Bottom Full-Width Personal Punch History Table */}
+      {/* Bottom Full-Width MY DPR HISTORY Table */}
       <div className="app-card overflow-hidden min-w-0">
         <div className="px-5 py-4 sm:px-6 border-b border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-[#0F172A]">Recent Punch In / Punch Out History</h2>
-            
+            <h2 className="text-base font-semibold text-[#0F172A] uppercase tracking-wide">MY DPR HISTORY</h2>
+            <p className="text-[11px] text-[#64748B] mt-0.5">{activeMonthLabel} · Daily Progress Reports &amp; attendance status</p>
           </div>
           <div className="flex items-center gap-2.5">
             <button
@@ -815,69 +669,62 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
             </button>
             <button
               type="button"
-              onClick={() => onNavigate('user-history')}
+              onClick={() => onNavigate('user-history', { view: 'dpr', nonce: Date.now() })}
               className="text-xs font-semibold text-[#2563EB] hover:text-[#1D4ED8] transition-colors cursor-pointer shrink-0"
             >
-              Full History →
+              Full DPR History →
             </button>
           </div>
         </div>
 
-        {recentAttendance.length === 0 ? (
+        {dprHistory.length === 0 ? (
           <EmptyState
             plain
             compact
             message="No Records Found"
-            subtext="Your personal punch in/out history will appear here."
+            subtext="Your Daily Progress Report history will appear here."
           />
         ) : (
-          <div tabIndex={0} role="region" aria-label="My recent attendance history" className="table-scroll-region max-h-96">
-            <table className="w-full min-w-[680px] text-sm saas-table">
+          <div tabIndex={0} role="region" aria-label="My DPR history" className="table-scroll-region max-h-96">
+            <table className="w-full min-w-[920px] text-xs saas-table">
               <thead>
                 <tr>
                   <th className="text-left">Date</th>
-                  <th className="text-left">Punch In</th>
-                  <th className="text-left">Punch Out</th>
-                  <th className="text-left">Assigned Project</th>
-                  <th className="text-center">Working Hours</th>
-                  <th className="text-right">Status</th>
+                  <th className="text-left">Project</th>
+                  <th className="text-left">Assigned Task</th>
+                  <th className="text-left">Work Description</th>
+                  <th className="text-left">Project Status</th>
+                  <th className="text-left">Submitted Time</th>
+                  <th className="text-right">Attendance Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {recentAttendance.map((r) => (
-                  <tr key={r.id}>
-                    <td className="font-semibold text-[#0F172A] tabular-nums">{r.attendance_date}</td>
-                    <td className="font-medium tabular-nums">{r.punch_in_time || '—'}</td>
-                    <td className="font-medium tabular-nums">{r.punch_out_time || '—'}</td>
-                    <td className="font-medium text-[#334155] dark:text-[#CBD5E1]">{assignedProjectForTable}</td>
-                    <td className="text-center font-semibold tabular-nums">
-                      {formatHoursMinutes(r.total_working_hours)}
-                    </td>
-                    <td className="text-right">
-                      <StatusBadge status={r.attendance_status} />
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-slate-100 dark:divide-[#24344F]">
+                {dprHistory.map((r) => {
+                  const subTime = r.submitted_at
+                    ? new Date(r.submitted_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : '-';
+                  const tasksLabel = Array.isArray(r.tasks) && r.tasks.length > 0
+                    ? r.tasks.map((t) => t.title).join(', ')
+                    : '-';
+                  return (
+                    <tr key={r.id}>
+                      <td className="font-semibold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums whitespace-nowrap">{r.report_date}</td>
+                      <td className="font-medium text-[#334155] dark:text-[#CBD5E1]">{r.project_name || '-'}</td>
+                      <td className="max-w-[180px] text-[#334155] dark:text-[#CBD5E1]">{tasksLabel}</td>
+                      <td className="max-w-[260px] whitespace-pre-wrap text-[#334155] dark:text-[#E2E8F0]">{r.work_description || '-'}</td>
+                      <td className="font-medium text-[#334155] dark:text-[#CBD5E1] whitespace-nowrap">{r.project_status || '-'}</td>
+                      <td className="tabular-nums text-[#64748B] whitespace-nowrap">{subTime}</td>
+                      <td className="text-right whitespace-nowrap">
+                        <StatusBadge status={r.attendance_status} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
-
-      <PunchOutProjectModal
-        open={punchModalOpen}
-        projects={authorizedProjects}
-        projectsMode={authorizedProjectsMode}
-        busy={busyAction === 'out'}
-        serverError={punchModalError}
-        onRefreshProjects={refreshAuthorizedProjects}
-        onCancel={() => {
-          if (busyAction === 'out') return;
-          setPunchModalError('');
-          setPunchModalOpen(false);
-        }}
-        onConfirm={handleConfirmPunchOut}
-      />
     </div>
   );
 }

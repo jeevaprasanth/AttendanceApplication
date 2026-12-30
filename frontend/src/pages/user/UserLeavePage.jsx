@@ -18,6 +18,7 @@ export default function UserLeavePage({ navContext }) {
   const [pendingReserved, setPendingReserved] = useState(null);
   const [filter, setFilter] = useState('ALL');
   const [page, setPage] = useState(1);
+  const [paidCycle, setPaidCycle] = useState(null);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -105,6 +106,7 @@ export default function UserLeavePage({ navContext }) {
     const res = await apiRequest('/leaves');
     setLeaves(res.leaves || []);
     if (res.myBalance) setBalance(res.myBalance);
+    if (res.paidLeaveCycle) setPaidCycle(res.paidLeaveCycle);
     if (res.myAvailableBalance) setAvailableBalance(res.myAvailableBalance);
     if (res.myPendingReserved) setPendingReserved(res.myPendingReserved);
   };
@@ -252,11 +254,19 @@ export default function UserLeavePage({ navContext }) {
             <div className="w-12 h-12 icon-3d-badge bg-amber-50 border border-amber-200/70 text-amber-600 flex items-center justify-center shrink-0">
               <Award className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="text-xs font-medium text-[#64748B]">Paid Leave Balance</div>
               <div className="text-2xl font-bold text-[#0F172A] mt-0.5 tabular-nums">
                 {balance.paid ?? 2} Days
               </div>
+              {paidCycle && (
+                <div className="text-[10.5px] text-[#64748B] mt-1 leading-snug">
+                  <div>{paidCycle.cycleLabel}</div>
+                  <div>
+                    Open: {paidCycle.openingBalance} · +{paidCycle.credited} · Used: {paidCycle.used}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

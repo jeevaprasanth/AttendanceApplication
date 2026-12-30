@@ -6,22 +6,22 @@ import { useTheme } from '../../context/ThemeContext.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
 import AdminRegularizationsPanel from '../../components/admin/AdminRegularizationsPanel.jsx';
+import DprMonitoringTab from '../../components/admin/DprMonitoringTab.jsx';
 import { formatHoursMinutes } from '../../utils/formatDuration.js';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import ChartContainer from '../../components/common/ChartContainer.jsx';
 import { useSearchDeepLink } from '../../utils/useSearchDeepLink.js';
 
 const VIEW_MODES = [
-  { id: 'all', label: 'All Attendance' },
-  { id: 'today', label: "Today's Attendance" },
+  { id: 'dpr', label: 'DPR Submissions' },
   { id: 'absent', label: 'Absent Employees' },
-  { id: 'regularizations', label: 'Missed Punch Requests' },
+  { id: 'regularizations', label: 'Missed Report Requests' },
 ];
 
 export default function AdminAttendancePage({ navContext }) {
   const { scheme } = useTheme();
   const isDark = scheme === 'dark';
-  const [mode, setMode] = useState('all');
+  const [mode, setMode] = useState('dpr');
   const [dateFilter, setDateFilter] = useState('');
   const [employeeId, setEmployeeId] = useState('');
   const [projectId, setProjectId] = useState('');
@@ -45,7 +45,9 @@ export default function AdminAttendancePage({ navContext }) {
   }, []);
 
   useSearchDeepLink(navContext, (ctx) => {
-    if (ctx.mode) setMode(ctx.mode);
+    if (ctx.mode) {
+      setMode(ctx.mode === 'today' || ctx.mode === 'all' ? 'dpr' : ctx.mode);
+    }
     if (ctx.date !== undefined) setDateFilter(ctx.date);
     if (ctx.search !== undefined) setSearchQuery(ctx.search);
     setEmployeeId('');
@@ -156,7 +158,12 @@ export default function AdminAttendancePage({ navContext }) {
       </div>
 
       {/* Tab Content */}
-      {mode === 'regularizations' ? (
+      {mode === 'dpr' ? (
+        <DprMonitoringTab
+          initialDate={navContext?.date || ''}
+          initialEmployeeId={navContext?.employeeId || ''}
+        />
+      ) : mode === 'regularizations' ? (
         <AdminRegularizationsPanel onReviewed={loadAttendance} />
       ) : (
         <>
@@ -300,9 +307,6 @@ export default function AdminAttendancePage({ navContext }) {
                   <th className="px-5 py-3.5 text-left">Employee</th>
                   <th className="px-5 py-3.5 text-left">Department</th>
                   <th className="px-5 py-3.5 text-left">Project Name</th>
-                  <th className="px-5 py-3.5 text-left">Punch In</th>
-                  <th className="px-5 py-3.5 text-left">Punch Out</th>
-                  <th className="px-5 py-3.5 text-center">Working Hours</th>
                   <th className="px-5 py-3.5 text-right">Status</th>
                 </tr>
               </thead>
@@ -315,11 +319,6 @@ export default function AdminAttendancePage({ navContext }) {
                     <td className="px-5 py-3.5 text-xs text-[#64748B]">{r.department_name}</td>
                     <td className="px-5 py-3.5 text-xs font-medium text-[#0F172A] dark:text-[#E2E8F0]">
                       {r.recorded_project_name || 'Not Assigned'}
-                    </td>
-                    <td className="px-5 py-3.5 font-medium tabular-nums">{r.punch_in_time || '—'}</td>
-                    <td className="px-5 py-3.5 font-medium tabular-nums">{r.punch_out_time || '—'}</td>
-                    <td className="px-5 py-3.5 text-center font-semibold tabular-nums">
-                      {formatHoursMinutes(r.total_working_hours)}
                     </td>
                     <td className="px-5 py-3.5 text-right"><StatusBadge status={r.attendance_status} /></td>
                   </tr>

@@ -21,6 +21,97 @@ import { useToast } from '../../context/ToastContext.jsx';
 import UserAvatar from '../common/UserAvatar.jsx';
 import ImageCropModal from '../common/ImageCropModal.jsx';
 
+function EmployeeHoverTooltip({ state }) {
+  if (!state?.emp) return null;
+  const { emp, x, y } = state;
+  const dpr = emp.dpr_hover || {};
+  const tasks = Array.isArray(dpr.assigned_tasks) ? dpr.assigned_tasks : [];
+  const tooltipW = 310;
+  const tooltipH = tasks.length > 0 ? 310 : 230;
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+  const left = Math.max(12, Math.min(x + 14, vw - tooltipW - 12));
+  const top = Math.max(12, Math.min(y + 14, vh - tooltipH - 12));
+
+  return createPortal(
+    <div
+      role="tooltip"
+      style={{ position: 'fixed', left, top, width: tooltipW, zIndex: 10080, pointerEvents: 'none' }}
+      className="rounded-[14px] border border-[#CBD5E1] dark:border-[#304363] bg-white/98 dark:bg-[#0F1A30]/98 shadow-2xl p-3.5 text-xs space-y-2 backdrop-blur-sm"
+    >
+      <div className="flex items-start justify-between gap-2 border-b border-slate-100 dark:border-[#24344F] pb-2">
+        <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-snug">
+          {emp.employee_name}
+        </div>
+        <span
+          className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+            dpr.is_today
+              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300'
+              : 'bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300'
+          }`}
+        >
+          {dpr.is_today ? 'Today' : 'Latest'}
+        </span>
+      </div>
+
+      <div className="space-y-1.5 text-[11px]">
+        <div className="flex justify-between gap-2">
+          <span className="text-[#64748B] shrink-0">Project:</span>
+          <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC] text-right truncate">
+            {dpr.current_working_project || emp.assigned_project_display || '-'}
+          </span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span className="text-[#64748B] shrink-0">Reporting Date:</span>
+          <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
+            {dpr.reporting_date || '-'}
+          </span>
+        </div>
+        <div className="flex justify-between gap-2">
+          <span className="text-[#64748B] shrink-0">DPR Status:</span>
+          <span className="font-semibold text-[#2563EB] dark:text-[#93C5FD] text-right">
+            {dpr.dpr_status || 'Pending'}
+          </span>
+        </div>
+
+        <div className="pt-1 border-t border-slate-100 dark:border-[#24344F] space-y-1">
+          <div className="text-[#64748B] font-medium">
+            Assigned Tasks ({dpr.total_assigned_tasks ?? tasks.length}):
+          </div>
+          {tasks.length === 0 ? (
+            <div className="text-[#94A3B8] italic">-</div>
+          ) : (
+            <div className="space-y-1 max-h-24 overflow-hidden">
+              {tasks.slice(0, 4).map((t) => (
+                <div
+                  key={t.task_id}
+                  className="rounded-md bg-slate-50 dark:bg-[#162238] border border-slate-200/70 dark:border-[#2A3B59] px-2 py-1"
+                >
+                  <div className="font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate">
+                    {t.title}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-[10px] text-[#64748B] mt-0.5">
+                    <span>{t.status}</span>
+                    {t.due_date && <span className="tabular-nums">Due: {t.due_date}</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="pt-1 border-t border-slate-100 dark:border-[#24344F]">
+          <div className="text-[#64748B] mb-0.5">Latest DPR Description:</div>
+          <div className="text-[#334155] dark:text-[#E2E8F0] line-clamp-3 whitespace-pre-wrap leading-relaxed">
+            {dpr.latest_work_description || '-'}
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 function ProfileCardContent({ person }) {
   return (
     <div className="flex flex-col items-center text-center">
@@ -81,6 +172,7 @@ function TreeBranch({
   onChangeParent,
   onMoveSibling,
   onRequestRemove,
+  onHoverEmployee,
 }) {
   const emp = empMap.get(Number(node.user_id));
   if (!emp) return null;
@@ -105,8 +197,12 @@ function TreeBranch({
       {/* Node Card */}
       <div
         draggable
+        onMouseEnter={(e) => onHoverEmployee?.({ emp, x: e.clientX, y: e.clientY })}
+        onMouseMove={(e) => onHoverEmployee?.({ emp, x: e.clientX, y: e.clientY })}
+        onMouseLeave={() => onHoverEmployee?.(null)}
         onDragStart={(e) => {
           e.stopPropagation();
+          onHoverEmployee?.(null);
           onDragStartNode(e, node.user_id, 'tree');
         }}
         onDragEnd={onDragEndNode}
@@ -220,6 +316,7 @@ function TreeBranch({
                     onChangeParent={onChangeParent}
                     onMoveSibling={onMoveSibling}
                     onRequestRemove={onRequestRemove}
+                    onHoverEmployee={onHoverEmployee}
                   />
                 </div>
               );
@@ -246,6 +343,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
 
   const [draggedId, setDraggedId] = useState(null);
   const [dropTargetId, setDropTargetId] = useState(null);
+  const [hoverInfo, setHoverInfo] = useState(null);
 
   // Remove-parent confirmation choice modal
   const [pendingRemoveNode, setPendingRemoveNode] = useState(null);
@@ -322,7 +420,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
     let timer = null;
     const onDataChanged = (e) => {
       const scope = e.detail?.scope;
-      if (!['users', 'projects', 'org-tree', 'reconnect'].includes(scope)) return;
+      if (!['users', 'projects', 'org-tree', 'dpr', 'attendance', 'regularizations', 'leaves', 'reconnect'].includes(scope)) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
         loadTree();
@@ -642,7 +740,13 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                   <div
                     key={emp.id}
                     draggable
-                    onDragStart={(e) => handleDragStartNode(e, emp.id)}
+                    onMouseEnter={(e) => setHoverInfo({ emp, x: e.clientX, y: e.clientY })}
+                    onMouseMove={(e) => setHoverInfo({ emp, x: e.clientX, y: e.clientY })}
+                    onMouseLeave={() => setHoverInfo(null)}
+                    onDragStart={(e) => {
+                      setHoverInfo(null);
+                      handleDragStartNode(e, emp.id);
+                    }}
                     onDragEnd={handleDragEndNode}
                     className="group relative w-[164px] shrink-0 rounded-[16px] border border-[#E2E8F0] dark:border-[#2A3B59] bg-white dark:bg-[#111B30] hover:border-[#60A5FA] hover:shadow-md p-4 cursor-grab active:cursor-grabbing transition-all"
                   >
@@ -851,6 +955,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                           onChangeParent={handleChangeParent}
                           onMoveSibling={handleMoveSibling}
                           onRequestRemove={handleRequestRemove}
+                          onHoverEmployee={setHoverInfo}
                         />
                       </div>
                     );
@@ -921,6 +1026,9 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
         onCancel={() => setCropState({ open: false, src: '', mime: 'image/jpeg', name: 'avatar.jpg' })}
         onSave={handleSaveManagerAvatar}
       />
+
+      {/* Live DPR Hover Tooltip for Organization Tree Employees */}
+      <EmployeeHoverTooltip state={hoverInfo} />
     </section>
   );
 }

@@ -2,63 +2,62 @@ import express from 'express';
 import { getPool, withTransaction } from '../config/db.js';
 import { requireAuth, requirePasswordChanged, requireRole } from '../middleware/auth.js';
 import { recordAuditLog } from './settingsRoutes.js';
+import { emitAppSync, emitToUser } from '../socket/communicationSocket.js';
+import { getWeeklyOffInfo, formatLocalDate } from '../utils/attendanceCalendar.js';
 
 const router = express.Router();
 
-function timeToMinutes(t) {
-  if (!t) return null;
-  const parts = String(t).trim().split(':');
-  const h = Number(parts[0]);
-  const m = Number(parts[1] || 0);
-  if (Number.isNaN(h) || Number.isNaN(m)) return null;
-  return h * 60 + m;
-}
-
-function normalizeTime(t) {
-  if (!t) return null;
-  const clean = String(t).trim();
-  const match = clean.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
-  if (!match) return null;
-  const h = String(Number(match[1])).padStart(2, '0');
-  const m = match[2];
-  const s = match[3] || '00';
-  if (Number(h) > 23 || Number(m) > 59 || Number(s) > 59) return null;
-  return `${h}:${m}:${s}`;
-}
-
 function formatTodayLocal() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return formatLocalDate(new Date());
 }
 
-function calcWorkingHours(inTime, outTime) {
-  const inMin = timeToMinutes(inTime);
-  const outMin = timeToMinutes(outTime);
-  if (inMin === null || outMin === null) return 0;
-  let diff = outMin - inMin;
-  if (diff < 0) diff += 24 * 60; // overnight shift support
-  return Number((diff / 60).toFixed(2));
+function toDateStr(val) {
+  if (!val) return '';
+  return val instanceof Date ? formatLocalDate(val) : String(val).slice(0, 10);
+}
+
+function safeParseJsonArray(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  try {
+    const p = JSON.parse(raw);
+    return Array.isArray(p) ? p : [];
+  } catch {
+    return [];
+  }
 }
 
 function mapRegRow(r) {
+  const attendanceDate = toDateStr(r.AttendanceDate);
+  const status = r.Status || 'Pending';
+  const attendanceStatus =
+    status === 'Approved'
+      ? 'Present'
+      : r.LiveAttendanceStatus || (status === 'Rejected' ? 'Absent' : 'Pending');
+
   return {
     id: Number(r.Id),
     user_id: Number(r.UserId),
     employee_name: r.EmployeeName || null,
     ps_number: r.PSNumber || null,
+    department_name: r.DepartmentName || '-',
     manager_user_id: Number(r.ManagerUserId),
-    attendance_date: String(r.AttendanceDate || '').slice(0, 10),
-    regularization_type: r.RegularizationType || 'Missed Punch',
-    original_punch_in: r.OriginalPunchIn ? String(r.OriginalPunchIn).slice(0, 8) : null,
-    original_punch_out: r.OriginalPunchOut ? String(r.OriginalPunchOut).slice(0, 8) : null,
-    requested_punch_in: r.RequestedPunchIn ? String(r.RequestedPunchIn).slice(0, 8) : null,
-    requested_punch_out: r.RequestedPunchOut ? String(r.RequestedPunchOut).slice(0, 8) : null,
-    total_working_hours: Number(r.TotalWorkingHours || 0),
+    attendance_date: attendanceDate,
+    regularization_type:
+      !r.RegularizationType || r.RegularizationType === 'Missed Punch'
+        ? 'Missed Report'
+        : r.RegularizationType,
+    project_id: r.ProjectId ? Number(r.ProjectId) : null,
+    project_name: r.ProjectName || '-',
+    project_code: r.ProjectCode || '',
+    project_status: r.ProjectStatus || '-',
+    task_ids: safeParseJsonArray(r.TaskIdsJson),
+    task_titles: r.TaskTitles || '-',
+    work_description: r.WorkDescription || r.Remarks || '-',
     remarks: r.Remarks || '',
-    status: r.Status || 'Pending',
+    submitted_at: r.SubmittedAt || r.CreatedAt || null,
+    status,
+    attendance_status: attendanceStatus,
     manager_remarks: r.ManagerRemarks || '',
     reviewed_by: r.ReviewedBy ? Number(r.ReviewedBy) : null,
     reviewed_at: r.ReviewedAt || null,
@@ -83,47 +82,117 @@ async function resolveManagerId(userId) {
   return null;
 }
 
-// Look up existing punches for a past date (no future dates)
-router.get('/lookup-date', requireAuth, requirePasswordChanged, async (req, res) => {
+async function getEmployeeAssignedProjects(userId) {
+  const uid = Number(userId);
+  const [rows] = await getPool().query(
+    `SELECT DISTINCT p.Id AS id, p.ProjectName AS project_name, p.ProjectCode AS project_code
+     FROM (
+       SELECT ProjectId AS pid FROM user_projects WHERE UserId = ?
+       UNION
+       SELECT ProjectId AS pid FROM users WHERE Id = ? AND ProjectId IS NOT NULL
+     ) src
+     INNER JOIN projects p ON p.Id = src.pid AND p.IsDeleted = 0
+     ORDER BY p.ProjectName ASC`,
+    [uid, uid]
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    project_name: r.project_name,
+    project_code: r.project_code || '',
+  }));
+}
+
+// GET /api/regularizations/options — dynamic assigned projects & tasks for logged-in employee
+router.get('/options', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
-    const dateStr = String(req.query.date || '').slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      return res.status(400).json({ error: 'Valid YYYY-MM-DD date is required.' });
-    }
-    if (dateStr > formatTodayLocal()) {
-      return res.status(400).json({ error: 'Future dates are not allowed for regularization.' });
-    }
-    const [[att]] = await getPool().query(
-      `SELECT PunchInTime, PunchOutTime, TotalWorkingHours, AttendanceStatus
-       FROM attendance WHERE UserId = ? AND AttendanceDate = ?`,
-      [Number(req.user.id), dateStr]
+    const uid = Number(req.user.id);
+    const assignedProjects = await getEmployeeAssignedProjects(uid);
+    const [assignedTasks] = await getPool().query(
+      `SELECT t.id AS task_id, t.title, t.due_date, t.priority, a.status AS assignment_status,
+              g.group_name
+       FROM chat_task_assignments a
+       INNER JOIN chat_tasks t ON t.id = a.task_id
+       LEFT JOIN chat_groups g ON g.id = t.group_id
+       WHERE a.assignee_user_id = ?
+       ORDER BY t.due_date IS NULL ASC, t.due_date ASC, t.created_at DESC`,
+      [uid]
     );
     res.json({
-      attendance_date: dateStr,
-      punch_in_time: att?.PunchInTime ? String(att.PunchInTime).slice(0, 5) : null,
-      punch_out_time: att?.PunchOutTime ? String(att.PunchOutTime).slice(0, 5) : null,
-      total_working_hours: att ? Number(att.TotalWorkingHours || 0) : 0,
-      attendance_status: att?.AttendanceStatus || null,
+      projects: assignedProjects,
+      tasks: assignedTasks,
+      today: formatTodayLocal(),
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Logged-in user's own regularization history + approved MP dates
+// Check date eligibility for Missed Report regularization
+router.get('/lookup-date', requireAuth, requirePasswordChanged, async (req, res) => {
+  try {
+    const uid = Number(req.user.id);
+    const dateStr = String(req.query.date || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      return res.status(400).json({ error: 'Valid YYYY-MM-DD date is required.' });
+    }
+    const todayStr = formatTodayLocal();
+    if (dateStr > todayStr) {
+      return res.json({ attendance_date: dateStr, eligible: false, reason: 'Future dates are not allowed.' });
+    }
+
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const weeklyOff = getWeeklyOffInfo(y, m, d);
+    if (weeklyOff.isWeeklyOff) {
+      return res.json({ attendance_date: dateStr, eligible: false, status: 'WOFF', reason: `${weeklyOff.reason || 'Weekly Off'} (WOFF)` });
+    }
+
+    const [[hol]] = await getPool().query('SELECT HolidayName FROM holidays WHERE HolidayDate = ? LIMIT 1', [dateStr]);
+    if (hol) {
+      return res.json({ attendance_date: dateStr, eligible: false, status: 'Holiday', reason: `Official Holiday: ${hol.HolidayName}` });
+    }
+
+    const [[lv]] = await getPool().query(
+      `SELECT LeaveType FROM leave_requests WHERE UserId = ? AND Status = 'Approved' AND StartDate <= ? AND EndDate >= ? LIMIT 1`,
+      [uid, dateStr, dateStr]
+    );
+    if (lv) {
+      return res.json({ attendance_date: dateStr, eligible: false, status: 'On Leave', reason: `Approved Leave (${lv.LeaveType})` });
+    }
+
+    const [[dpr]] = await getPool().query(
+      'SELECT id FROM daily_progress_reports WHERE user_id = ? AND report_date = ? LIMIT 1',
+      [uid, dateStr]
+    );
+    if (dpr) {
+      return res.json({ attendance_date: dateStr, eligible: false, status: 'Present', reason: 'A valid DPR is already submitted for this date.' });
+    }
+
+    res.json({ attendance_date: dateStr, eligible: true, status: 'Absent', reason: null });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Logged-in employee's own Missed Report regularization history (latest first)
 router.get('/my', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
     const [rows] = await getPool().query(
-      `SELECT ar.*, u.EmployeeName, u.PSNumber
+      `SELECT ar.*, u.EmployeeName, u.PSNumber,
+              d.DepartmentName,
+              p.ProjectName, p.ProjectCode,
+              a.AttendanceStatus AS LiveAttendanceStatus
        FROM attendance_regularizations ar
        INNER JOIN users u ON u.Id = ar.UserId
+       LEFT JOIN departments d ON d.Id = u.DepartmentId
+       LEFT JOIN projects p ON p.Id = ar.ProjectId
+       LEFT JOIN attendance a ON a.UserId = ar.UserId AND a.AttendanceDate = ar.AttendanceDate
        WHERE ar.UserId = ?
        ORDER BY ar.CreatedAt DESC, ar.Id DESC`,
       [Number(req.user.id)]
     );
     const mpDates = rows
       .filter((r) => r.Status === 'Approved')
-      .map((r) => String(r.AttendanceDate).slice(0, 10));
+      .map((r) => toDateStr(r.AttendanceDate));
     res.json({
       regularizations: rows.map(mapRegRow),
       mp_dates: [...new Set(mpDates)],
@@ -133,124 +202,169 @@ router.get('/my', requireAuth, requirePasswordChanged, async (req, res) => {
   }
 });
 
-// Submit a Missed Punch regularization request (routed ONLY to assigned manager)
+// Submit a DPR-based Missed Report regularization request
 router.post('/', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
     const userId = Number(req.user.id);
     const body = req.body || {};
     const dateStr = String(body.attendance_date || '').slice(0, 10);
-    const regType = String(body.regularization_type || 'Missed Punch').trim();
-    const remarks = String(body.remarks || '').trim();
+    const workDescription = String(body.work_description ?? body.remarks ?? '').trim();
+    const requestedProjectId = body.project_id ? Number(body.project_id) : null;
+    const rawTaskIds = Array.isArray(body.task_ids)
+      ? body.task_ids
+      : body.task_id
+        ? [body.task_id]
+        : [];
+    const requestedTaskIds = [...new Set(rawTaskIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      return res.status(400).json({ error: 'Please select a valid attendance date.' });
+      return res.status(400).json({ error: 'Please select a valid missed reporting date.' });
     }
     if (dateStr > formatTodayLocal()) {
-      return res.status(400).json({ error: 'Future dates are not allowed for regularization.' });
+      return res.status(400).json({ error: 'Future dates are not allowed for Missed Report regularization.' });
     }
-    if (!remarks) {
-      return res.status(400).json({ error: 'Remarks are required explaining the missed punch.' });
+    if (workDescription.length < 5) {
+      return res.status(400).json({ error: 'Please enter a meaningful work description (at least 5 characters).' });
+    }
+
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const weeklyOff = getWeeklyOffInfo(y, m, d);
+    if (weeklyOff.isWeeklyOff) {
+      return res.status(400).json({ error: 'Selected date is a Weekly Off (WOFF). Regularization is not needed.' });
+    }
+    const [[hol]] = await getPool().query('SELECT HolidayName FROM holidays WHERE HolidayDate = ? LIMIT 1', [dateStr]);
+    if (hol) {
+      return res.status(400).json({ error: `Selected date is an official Holiday (${hol.HolidayName}).` });
+    }
+    const [[lv]] = await getPool().query(
+      `SELECT LeaveType FROM leave_requests WHERE UserId = ? AND Status = 'Approved' AND StartDate <= ? AND EndDate >= ? LIMIT 1`,
+      [userId, dateStr, dateStr]
+    );
+    if (lv) {
+      return res.status(400).json({ error: `You have an Approved Leave (${lv.LeaveType}) on this date.` });
+    }
+
+    const [[existingDpr]] = await getPool().query(
+      'SELECT id FROM daily_progress_reports WHERE user_id = ? AND report_date = ? LIMIT 1',
+      [userId, dateStr]
+    );
+    if (existingDpr) {
+      return res.status(409).json({ error: 'A valid DPR is already submitted for this date.' });
     }
 
     const managerId = await resolveManagerId(userId);
     if (!managerId) {
       return res.status(400).json({
-        error: 'No reporting manager is assigned to your account. Contact your administrator before submitting a regularization request.',
+        error: 'No reporting manager is assigned to your account. Contact your administrator.',
       });
     }
 
-    // Prevent duplicate Pending requests for the same date
-    const [pendingRows] = await getPool().query(
-      `SELECT Id FROM attendance_regularizations
-       WHERE UserId = ? AND AttendanceDate = ? AND Status = 'Pending' LIMIT 1`,
+    // Prevent duplicate Pending or Approved request for same employee and date
+    const [dupRows] = await getPool().query(
+      `SELECT Id, Status FROM attendance_regularizations
+       WHERE UserId = ? AND AttendanceDate = ? AND Status IN ('Pending', 'Approved') LIMIT 1`,
       [userId, dateStr]
     );
-    if (pendingRows.length > 0) {
+    if (dupRows.length > 0) {
       return res.status(409).json({
-        error: 'You already have a pending regularization request for this date.',
+        error: `A ${dupRows[0].Status.toLowerCase()} Missed Report request already exists for this date.`,
       });
     }
 
-    const [[existing]] = await getPool().query(
-      'SELECT PunchInTime, PunchOutTime FROM attendance WHERE UserId = ? AND AttendanceDate = ?',
-      [userId, dateStr]
-    );
-    const origIn = existing?.PunchInTime ? String(existing.PunchInTime).slice(0, 8) : null;
-    const origOut = existing?.PunchOutTime ? String(existing.PunchOutTime).slice(0, 8) : null;
-
-    if (origIn && origOut) {
-      return res.status(400).json({
-        error: 'Both Punch In and Punch Out are already recorded for this date.',
-      });
+    // Validate project belongs to employee's assigned projects
+    const assignedProjects = await getEmployeeAssignedProjects(userId);
+    if (assignedProjects.length > 0) {
+      if (!requestedProjectId || !assignedProjects.some((p) => p.id === requestedProjectId)) {
+        return res.status(400).json({ error: 'Please select a valid project assigned to your account.' });
+      }
     }
 
-    // Preserve existing genuine timestamps; allow editing only missing punch(es)
-    const reqIn = origIn ? origIn : normalizeTime(body.requested_punch_in);
-    const reqOut = origOut ? origOut : normalizeTime(body.requested_punch_out);
-
-    if (!reqIn || !reqOut) {
-      return res.status(400).json({
-        error: 'Please enter valid Punch In and Punch Out times for the missing punch(es).',
-      });
-    }
-
-    const totalHours = calcWorkingHours(reqIn, reqOut);
-    if (totalHours <= 0) {
-      return res.status(400).json({ error: 'Total working hours must be greater than zero.' });
+    // Validate tasks strictly belong to THIS employee
+    let validTaskIds = [];
+    let taskTitles = '';
+    if (requestedTaskIds.length > 0) {
+      const [tRows] = await getPool().query(
+        `SELECT t.id, t.title
+         FROM chat_task_assignments a
+         INNER JOIN chat_tasks t ON t.id = a.task_id
+         WHERE a.assignee_user_id = ? AND a.task_id IN (?)
+         ORDER BY t.title ASC`,
+        [userId, requestedTaskIds]
+      );
+      validTaskIds = tRows.map((r) => Number(r.id));
+      taskTitles = tRows.map((r) => r.title).join(', ');
     }
 
     const [insertRes] = await getPool().query(
       `INSERT INTO attendance_regularizations (
          UserId, ManagerUserId, AttendanceDate, RegularizationType,
-         OriginalPunchIn, OriginalPunchOut, RequestedPunchIn, RequestedPunchOut,
-         TotalWorkingHours, Remarks, Status
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending')`,
+         ProjectId, TaskIdsJson, TaskTitles, WorkDescription, Remarks,
+         SubmittedAt, Status
+       ) VALUES (?, ?, ?, 'Missed Report', ?, ?, ?, ?, ?, NOW(), 'Pending')`,
       [
         userId,
         managerId,
         dateStr,
-        regType.slice(0, 40),
-        origIn,
-        origOut,
-        reqIn,
-        reqOut,
-        totalHours,
-        remarks.slice(0, 1000),
+        requestedProjectId,
+        JSON.stringify(validTaskIds),
+        taskTitles || null,
+        workDescription.slice(0, 2000),
+        workDescription.slice(0, 1000),
       ]
     );
 
     const [[created]] = await getPool().query(
-      `SELECT ar.*, u.EmployeeName, u.PSNumber
+      `SELECT ar.*, u.EmployeeName, u.PSNumber, d.DepartmentName, p.ProjectName, p.ProjectCode
        FROM attendance_regularizations ar
        INNER JOIN users u ON u.Id = ar.UserId
+       LEFT JOIN departments d ON d.Id = u.DepartmentId
+       LEFT JOIN projects p ON p.Id = ar.ProjectId
        WHERE ar.Id = ?`,
       [insertRes.insertId]
     );
 
+    // Real-time notify Admin & Employee
+    emitAppSync({ scope: 'regularizations', userIds: [userId, managerId] });
+    emitToUser(managerId, 'comm:notification', {
+      id: `reg-new-${insertRes.insertId}`,
+      kind: 'regularization',
+      title: `Missed Report Request: ${req.user.full_name || req.user.employee_name}`,
+      body: `Date: ${dateStr} · ${created?.ProjectName || 'No Project'}`,
+      requestId: Number(insertRes.insertId),
+      employeeId: userId,
+      reportDate: dateStr,
+    });
+
     res.status(201).json({
       regularization: mapRegRow(created),
-      message: 'Missed Punch regularization request submitted to your reporting manager.',
+      message: 'Missed Report request submitted for Admin approval.',
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// Admin view: STRICT manager-based isolation (ONLY requests assigned to THIS Admin)
+// Admin view: ONLY requests assigned to THIS Admin/Manager
 router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), async (req, res) => {
   try {
     const managerId = Number(req.user.id);
     const [rows] = await getPool().query(
-      `SELECT ar.*, u.EmployeeName, u.PSNumber
+      `SELECT ar.*, u.EmployeeName, u.PSNumber,
+              d.DepartmentName,
+              p.ProjectName, p.ProjectCode,
+              a.AttendanceStatus AS LiveAttendanceStatus
        FROM attendance_regularizations ar
        INNER JOIN users u ON u.Id = ar.UserId
+       LEFT JOIN departments d ON d.Id = u.DepartmentId
+       LEFT JOIN projects p ON p.Id = ar.ProjectId
+       LEFT JOIN attendance a ON a.UserId = ar.UserId AND a.AttendanceDate = ar.AttendanceDate
        WHERE ar.ManagerUserId = ?
-       ORDER BY FIELD(ar.Status, 'Pending', 'Approved', 'Rejected'), ar.CreatedAt DESC`,
+       ORDER BY FIELD(ar.Status, 'Pending', 'Approved', 'Rejected'), ar.CreatedAt DESC, ar.Id DESC`,
       [managerId]
     );
     const mpKeys = rows
       .filter((r) => r.Status === 'Approved')
-      .map((r) => `${r.UserId}:${String(r.AttendanceDate).slice(0, 10)}`);
+      .map((r) => `${r.UserId}:${toDateStr(r.AttendanceDate)}`);
     res.json({
       regularizations: rows.map(mapRegRow),
       mp_keys: [...new Set(mpKeys)],
@@ -260,7 +374,7 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
   }
 });
 
-// Admin Approve / Reject (transactional attendance update on approval)
+// Admin Approve / Reject Missed Report request
 router.patch('/:id/review', requireAuth, requirePasswordChanged, requireRole('ADMIN'), async (req, res) => {
   try {
     const regId = Number(req.params.id);
@@ -274,45 +388,63 @@ router.patch('/:id/review', requireAuth, requirePasswordChanged, requireRole('AD
       'SELECT * FROM attendance_regularizations WHERE Id = ?',
       [regId]
     );
-    if (!reg) return res.status(404).json({ error: 'Regularization request not found.' });
+    if (!reg) return res.status(404).json({ error: 'Missed Report request not found.' });
     if (Number(reg.ManagerUserId) !== managerId) {
       return res.status(403).json({
-        error: 'Forbidden: you can only review regularization requests from your assigned employees.',
+        error: 'Forbidden: you can only review requests from your assigned employees.',
       });
     }
     if (reg.Status !== 'Pending') {
-      return res.status(400).json({ error: 'This regularization request has already been processed.' });
+      return res.status(400).json({ error: 'This request has already been processed.' });
     }
+
+    const reportDate = toDateStr(reg.AttendanceDate);
+    const actualSubmittedAt = reg.SubmittedAt || reg.CreatedAt || new Date();
+    const taskIds = safeParseJsonArray(reg.TaskIdsJson).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+    const workDesc = reg.WorkDescription || reg.Remarks || '';
 
     await withTransaction(async (conn) => {
       if (status === 'Approved') {
-        const [[existing]] = await conn.query(
-          'SELECT Id, PunchInTime, PunchOutTime, ProjectId FROM attendance WHERE UserId = ? AND AttendanceDate = ?',
-          [reg.UserId, reg.AttendanceDate]
+        const [[existingAtt]] = await conn.query(
+          'SELECT Id FROM attendance WHERE UserId = ? AND AttendanceDate = ? LIMIT 1',
+          [reg.UserId, reportDate]
         );
-        const [[emp]] = await conn.query(
-          'SELECT ProjectId FROM users WHERE Id = ?',
-          [reg.UserId]
-        );
-        const finalIn = existing?.PunchInTime || reg.RequestedPunchIn;
-        const finalOut = existing?.PunchOutTime || reg.RequestedPunchOut;
-        const finalHours = calcWorkingHours(finalIn, finalOut);
-        const finalProjectId = existing?.ProjectId || emp?.ProjectId || null;
-
-        if (existing) {
+        let attendanceId = existingAtt?.Id || null;
+        if (attendanceId) {
           await conn.query(
             `UPDATE attendance
-             SET PunchInTime = ?, PunchOutTime = ?, TotalWorkingHours = ?,
-                 AttendanceStatus = 'Present', ProjectId = COALESCE(ProjectId, ?)
+             SET AttendanceStatus = 'Present', ProjectId = COALESCE(?, ProjectId), Remarks = 'Missed Report Approved'
              WHERE Id = ?`,
-            [finalIn, finalOut, finalHours, finalProjectId, existing.Id]
+            [reg.ProjectId || null, attendanceId]
           );
         } else {
+          const [attIns] = await conn.query(
+            `INSERT INTO attendance (UserId, ProjectId, AttendanceDate, AttendanceStatus, Remarks)
+             VALUES (?, ?, ?, 'Present', 'Missed Report Approved')`,
+            [reg.UserId, reg.ProjectId || null, reportDate]
+          );
+          attendanceId = attIns.insertId;
+        }
+
+        // Create or validate DPR record for the missed date preserving the actual late submission timestamp
+        const [[existingDpr]] = await conn.query(
+          'SELECT id FROM daily_progress_reports WHERE user_id = ? AND report_date = ? LIMIT 1',
+          [reg.UserId, reportDate]
+        );
+        let dprId = existingDpr?.id || null;
+        if (!dprId) {
+          const [dprIns] = await conn.query(
+            `INSERT INTO daily_progress_reports (user_id, report_date, project_id, work_description, project_status, submitted_at, attendance_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [reg.UserId, reportDate, reg.ProjectId || null, workDesc, reg.ProjectStatus || 'In Progress', actualSubmittedAt, attendanceId]
+          );
+          dprId = dprIns.insertId;
+        }
+
+        for (const tid of taskIds) {
           await conn.query(
-            `INSERT INTO attendance
-             (UserId, ProjectId, AttendanceDate, PunchInTime, PunchOutTime, TotalWorkingHours, AttendanceStatus)
-             VALUES (?, ?, ?, ?, ?, ?, 'Present')`,
-            [reg.UserId, finalProjectId, reg.AttendanceDate, finalIn, finalOut, finalHours]
+            'INSERT IGNORE INTO daily_progress_report_tasks (dpr_id, task_id) VALUES (?, ?)',
+            [dprId, tid]
           );
         }
       }
@@ -329,20 +461,38 @@ router.patch('/:id/review', requireAuth, requirePasswordChanged, requireRole('AD
       actorUserId: managerId,
       actorName: req.user.full_name || req.user.employee_name || 'Admin',
       category: 'ATTENDANCE_CORRECTION',
-      actionType: status === 'Approved' ? 'APPROVE_REGULARIZATION' : 'REJECT_REGULARIZATION',
+      actionType: status === 'Approved' ? 'APPROVE_MISSED_REPORT' : 'REJECT_MISSED_REPORT',
       targetType: 'attendance_regularizations',
       targetId: String(regId),
-      summary: `${status} Missed Punch regularization for user #${reg.UserId} on ${String(reg.AttendanceDate).slice(0, 10)}.`,
+      summary: `${status} Missed Report regularization for user #${reg.UserId} on ${reportDate}.`,
+    });
+
+    // Live sync both Admin and Employee across dashboards, calendars, DPR history & regularization views
+    emitAppSync({ scope: 'regularizations', userIds: [Number(reg.UserId), managerId] });
+    emitAppSync({ scope: 'dpr', userIds: [Number(reg.UserId), managerId] });
+    emitAppSync({ scope: 'attendance', userIds: [Number(reg.UserId), managerId] });
+    emitToUser(Number(reg.UserId), 'comm:notification', {
+      id: `reg-dec-${regId}-${status}`,
+      kind: 'regularization_decision',
+      title: `Missed Report ${status}`,
+      body: `Your Missed Report request for ${reportDate} was ${status.toLowerCase()}.`,
+      requestId: regId,
+      status,
+      reportDate,
     });
 
     const [[updated]] = await getPool().query(
-      `SELECT ar.*, u.EmployeeName, u.PSNumber
+      `SELECT ar.*, u.EmployeeName, u.PSNumber, d.DepartmentName, p.ProjectName, p.ProjectCode,
+              a.AttendanceStatus AS LiveAttendanceStatus
        FROM attendance_regularizations ar
        INNER JOIN users u ON u.Id = ar.UserId
+       LEFT JOIN departments d ON d.Id = u.DepartmentId
+       LEFT JOIN projects p ON p.Id = ar.ProjectId
+       LEFT JOIN attendance a ON a.UserId = ar.UserId AND a.AttendanceDate = ar.AttendanceDate
        WHERE ar.Id = ?`,
       [regId]
     );
-    res.json({ regularization: mapRegRow(updated), message: `Request ${status.toLowerCase()} successfully.` });
+    res.json({ regularization: mapRegRow(updated), message: `Missed Report request ${status.toLowerCase()} successfully.` });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

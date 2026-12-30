@@ -64,6 +64,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
   const { scheme } = useTheme();
   const isDark = scheme === 'dark';
   const [data, setData] = useState(null);
+  const [latestDpr, setLatestDpr] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const chartPalette = {
@@ -102,8 +103,14 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
 
   useEffect(() => {
     const fetchDash = () =>
-      apiRequest('/dashboard/admin')
-        .then(setData)
+      Promise.all([
+        apiRequest('/dashboard/admin'),
+        apiRequest('/dpr/monitor').catch(() => ({ records: [] })),
+      ])
+        .then(([dashRes, dprRes]) => {
+          setData(dashRes);
+          setLatestDpr(dprRes?.records || []);
+        })
         .catch(console.error)
         .finally(() => setLoading(false));
 
@@ -112,10 +119,18 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
     let timer = null;
     const onDataChanged = (e) => {
       const scope = e.detail?.scope;
-      if (!['attendance', 'leaves', 'users', 'projects', 'reconnect'].includes(scope)) return;
+      if (!['dpr', 'attendance', 'leaves', 'users', 'projects', 'reconnect'].includes(scope)) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        apiRequest('/dashboard/admin').then(setData).catch(() => {});
+        Promise.all([
+          apiRequest('/dashboard/admin'),
+          apiRequest('/dpr/monitor').catch(() => ({ records: [] })),
+        ])
+          .then(([dashRes, dprRes]) => {
+            setData(dashRes);
+            setLatestDpr(dprRes?.records || []);
+          })
+          .catch(() => {});
       }, 350);
     };
     window.addEventListener('attendflow:data-changed', onDataChanged);
@@ -213,13 +228,13 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
             <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-tight">
               Admin Overview
             </h1>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#2563EB] border border-blue-200/70">
+            {/* <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-[#2563EB] border border-blue-200/70">
               <span className="w-1.5 h-1.5 rounded-full bg-[#2563EB]" />
               {data.activeDate}
             </span>
             <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-[#10B981] border border-emerald-200/70 tabular-nums">
               Today Rate: {s.attendancePercentage || 0}%
-            </span>
+            </span> */}
           </div>
           <p className="text-xs sm:text-sm text-[#64748B] mt-1">
             Signed in as <span className="font-semibold text-[#0F172A]">{displayName}</span> 
@@ -727,45 +742,55 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
           </div>
         </div>
 
-        {recentLogs.length === 0 ? (
+        {latestDpr.length === 0 ? (
           <EmptyState
             plain
             compact
             message="No Records Found"
-            subtext="Employee punch records will appear here once attendance is logged."
+            subtext="Employee DPR attendance records will appear here."
           />
         ) : (
-          <div tabIndex={0} role="region" aria-label="Latest attendance records" className="table-scroll-region max-h-96">
-            <table className="w-full min-w-[820px] text-sm saas-table">
+          <div tabIndex={0} role="region" aria-label="Latest DPR attendance records" className="table-scroll-region max-h-96">
+            <table className="w-full min-w-[1160px] text-xs saas-table">
               <thead>
                 <tr>
                   <th className="text-left">PS Number</th>
                   <th className="text-left">Employee Name</th>
                   <th className="text-left">Department</th>
                   <th className="text-left">Date</th>
-                  <th className="text-left">Punch In</th>
-                  <th className="text-left">Punch Out</th>
-                  <th className="text-center">Hours</th>
-                  <th className="text-right">Status</th>
+                  <th className="text-left">Project</th>
+                  <th className="text-left">Assigned Task</th>
+                  <th className="text-left">Work Description</th>
+                  <th className="text-left">Submitted Time</th>
+                  <th className="text-left">Project Status</th>
+                  <th className="text-right">Attendance Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
-                {recentLogs.map((r) => (
-                  <tr key={r.id}>
-                    <td className="text-xs font-bold text-[#2563EB]">{r.ps_number}</td>
-                    <td className="font-semibold text-[#0F172A]">{r.employee_name}</td>
-                    <td className="text-[#64748B]">{r.department_name || '—'}</td>
-                    <td className="text-xs text-[#64748B] tabular-nums">{r.attendance_date || data.activeDate}</td>
-                    <td className="font-medium tabular-nums">{r.punch_in_time || '—'}</td>
-                    <td className="font-medium tabular-nums">{r.punch_out_time || '—'}</td>
-                    <td className="text-center font-semibold tabular-nums">
-                      {Number(r.total_working_hours || 0).toFixed(2)}h
-                    </td>
-                    <td className="text-right">
-                      <StatusBadge status={r.attendance_status} />
-                    </td>
-                  </tr>
-                ))}
+              <tbody className="divide-y divide-slate-100 dark:divide-[#24344F]">
+                {latestDpr.map((r) => {
+                  const subTime = r.submitted_at
+                    ? new Date(r.submitted_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                    : '-';
+                  const tasksLabel = Array.isArray(r.tasks) && r.tasks.length > 0
+                    ? r.tasks.map((t) => t.title).join(', ')
+                    : '-';
+                  return (
+                    <tr key={`${r.user_id}-${r.report_date}`}>
+                      <td className="font-bold text-[#2563EB] tabular-nums whitespace-nowrap">{r.ps_number || '-'}</td>
+                      <td className="font-semibold text-[#0F172A] dark:text-[#F8FAFC] whitespace-nowrap">{r.employee_name || '-'}</td>
+                      <td className="text-[#64748B]">{r.department_name || '-'}</td>
+                      <td className="text-[#64748B] tabular-nums whitespace-nowrap">{r.report_date || data.activeDate}</td>
+                      <td className="text-[#334155] dark:text-[#CBD5E1]">{r.project_name || '-'}</td>
+                      <td className="max-w-[160px] text-[#334155] dark:text-[#CBD5E1]">{tasksLabel}</td>
+                      <td className="max-w-[260px] whitespace-pre-wrap text-[#334155] dark:text-[#E2E8F0]">{r.work_description || '-'}</td>
+                      <td className="tabular-nums text-[#64748B] whitespace-nowrap">{subTime}</td>
+                      <td className="font-medium text-[#334155] dark:text-[#CBD5E1] whitespace-nowrap">{r.project_status || '-'}</td>
+                      <td className="text-right whitespace-nowrap">
+                        <StatusBadge status={r.attendance_status} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

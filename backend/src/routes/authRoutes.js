@@ -1,7 +1,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import { store } from '../db/dataStore.js';
-import { authenticateLocal, sanitizeUser } from '../services/authService.js';
+import { authenticateLocal, rotateRefreshSession, revokeRefreshToken, sanitizeUser } from '../services/authService.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -15,10 +15,30 @@ router.post('/login', async (req, res) => {
     });
     res.json({
       token: result.token,
+      refreshToken: result.refreshToken,
       user: result.user,
     });
   } catch (err) {
     res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+router.post('/refresh', async (req, res) => {
+  try {
+    const refreshToken = req.body?.refreshToken || req.body?.refresh_token || '';
+    const result = await rotateRefreshSession(refreshToken, {
+      userAgent: req.headers['user-agent'] || null,
+    });
+    res.json({
+      token: result.token,
+      refreshToken: result.refreshToken,
+      user: result.user,
+    });
+  } catch (err) {
+    res.status(err.statusCode || 401).json({
+      error: err.message,
+      code: err.code || 'SESSION_EXPIRED',
+    });
   }
 });
 
@@ -62,6 +82,7 @@ router.post('/change-password', requireAuth, async (req, res) => {
 router.post('/logout', requireAuth, async (req, res) => {
   try {
     await store.revokeSession(req.sessionJti);
+    await revokeRefreshToken(req.body?.refreshToken || req.body?.refresh_token || null, req.sessionJti);
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

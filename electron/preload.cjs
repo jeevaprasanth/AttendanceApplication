@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   isWindowFocused: () => ipcRenderer.invoke('desktop:isWindowFocused'),
   focusWindow: () => ipcRenderer.invoke('desktop:focusWindow'),
+  setUnreadBadge: (count, dataUrl = null) =>
+    ipcRenderer.invoke('desktop:setUnreadBadge', { count: Number(count || 0), dataUrl }),
   getMediaAccessStatus: () => ipcRenderer.invoke('desktop:getMediaAccessStatus'),
   getBackgroundPrefs: () => ipcRenderer.invoke('desktop:getBackgroundPrefs'),
   setBackgroundTray: (enabled) => ipcRenderer.invoke('desktop:setBackgroundTray', Boolean(enabled)),

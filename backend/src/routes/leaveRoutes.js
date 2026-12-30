@@ -3,7 +3,8 @@ import { getPool, withTransaction } from '../config/db.js';
 import { store } from '../db/dataStore.js';
 import { requireAuth, requirePasswordChanged, requireRole } from '../middleware/auth.js';
 import { sanitizeUser } from '../services/authService.js';
-import { emitAppSync } from '../socket/communicationSocket.js';
+import { emitAppSync, emitToUser } from '../socket/communicationSocket.js';
+import { getWeeklyOffInfo, formatLocalDate } from '../utils/attendanceCalendar.js';
 
 const router = express.Router();
 
@@ -17,6 +18,110 @@ const LEAVE_COL_BY_TYPE = {
 };
 
 const isUnlimitedType = (t) => t === 'LOP - Loss of Pay' || t === 'Unpaid Leave';
+
+const PAID_LEAVE_CYCLE_CREDIT = 2;
+
+function getPaidLeaveCycle(dateInput = new Date()) {
+  const str = typeof dateInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)
+    ? dateInput
+    : formatLocalDate(dateInput instanceof Date ? dateInput : new Date());
+  const [y, m, d] = str.split('-').map(Number);
+
+  let startY = y;
+  let startM = m;
+  let endY = y;
+  let endM = m;
+
+  if (d >= 16) {
+    endM += 1;
+    if (endM > 12) {
+      endM = 1;
+      endY += 1;
+    }
+  } else {
+    startM -= 1;
+    if (startM < 1) {
+      startM = 12;
+      startY -= 1;
+    }
+  }
+
+  const cycleStart = `${startY}-${String(startM).padStart(2, '0')}-16`;
+  const cycleEnd = `${endY}-${String(endM).padStart(2, '0')}-15`;
+  const cycleKey = `${cycleStart}_${cycleEnd}`;
+
+  const fmtMonth = (yy, mm) =>
+    new Date(yy, mm - 1, 1).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+  const cycleLabel = `16 ${fmtMonth(startY, startM)} - 15 ${fmtMonth(endY, endM)}`;
+
+  return { cycleKey, cycleStart, cycleEnd, cycleLabel };
+}
+
+/**
+ * Idempotently credits +2 Paid Leave days ONCE per 16th-to-15th cycle per employee.
+ * Existing unused balance carries forward automatically (e.g. 2 opening + 2 credited = 4).
+ */
+async function ensurePaidLeaveCycleAccrual(userId) {
+  const uid = Number(userId);
+  const cycle = getPaidLeaveCycle(new Date());
+
+  return withTransaction(async (conn) => {
+    const [[existing]] = await conn.query(
+      'SELECT opening_balance, credited_days, closing_balance FROM paid_leave_accruals WHERE user_id = ? AND cycle_key = ? LIMIT 1',
+      [uid, cycle.cycleKey]
+    );
+
+    let opening;
+    let credited;
+    if (existing) {
+      opening = Number(existing.opening_balance || 0);
+      credited = Number(existing.credited_days || 0);
+    } else {
+      const [[uRow]] = await conn.query(
+        'SELECT MonthlyLeaveEntitlement FROM users WHERE Id = ? FOR UPDATE',
+        [uid]
+      );
+      opening = Number(uRow?.MonthlyLeaveEntitlement ?? 2);
+      credited = PAID_LEAVE_CYCLE_CREDIT;
+      const closing = Number((opening + credited).toFixed(1));
+
+      await conn.query(
+        `INSERT INTO paid_leave_accruals (user_id, cycle_key, cycle_start, cycle_end, opening_balance, credited_days, closing_balance)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [uid, cycle.cycleKey, cycle.cycleStart, cycle.cycleEnd, opening, credited, closing]
+      );
+      await conn.query(
+        'UPDATE users SET MonthlyLeaveEntitlement = ? WHERE Id = ?',
+        [closing, uid]
+      );
+    }
+
+    const [[usedRow]] = await conn.query(
+      `SELECT COALESCE(SUM(COALESCE(lta.AllocatedDays, lr.TotalDays)), 0) AS used_days
+       FROM leave_requests lr
+       LEFT JOIN leave_type_allocations lta ON lta.LeaveRequestId = lr.Id AND lta.LeaveType = 'Paid Leave'
+       WHERE lr.UserId = ?
+         AND lr.Status = 'Approved'
+         AND (lr.LeaveType = 'Paid Leave' OR lta.LeaveType = 'Paid Leave')
+         AND lr.StartDate <= ? AND lr.EndDate >= ?`,
+      [uid, cycle.cycleEnd, cycle.cycleStart]
+    );
+    const [[balRow]] = await conn.query(
+      'SELECT MonthlyLeaveEntitlement FROM users WHERE Id = ? LIMIT 1',
+      [uid]
+    );
+    const used = Number(Number(usedRow?.used_days || 0).toFixed(1));
+    const remaining = Number(balRow?.MonthlyLeaveEntitlement ?? Math.max(0, opening + credited - used));
+
+    return {
+      ...cycle,
+      openingBalance: opening,
+      credited,
+      used,
+      remaining,
+    };
+  });
+}
 
 async function getPendingReservedByType(connOrPool, userId) {
   const [rows] = await connOrPool.query(
@@ -102,20 +207,34 @@ router.get('/', requireAuth, requirePasswordChanged, async (req, res) => {
       );
       // Strict manager-based isolation: show ONLY this manager's assigned team requests & balances
       leaves = leaves.filter((l) => assignedIds.has(Number(l.user_id)));
+      for (const empId of assignedIds) {
+        await ensurePaidLeaveCycleAccrual(empId).catch(() => {});
+      }
       const users = await store.getUsers();
       balances = users
         .filter((u) => u.role_name === 'USER' && assignedIds.has(Number(u.id)))
         .map(sanitizeUser);
     }
 
+    // Ensure idempotent +2 Paid Leave accrual for current 16th-to-15th cycle
+    const paidLeaveCycle = await ensurePaidLeaveCycleAccrual(req.user.id);
+
+    const [[freshUser]] = await getPool().query(
+      `SELECT CasualLeaveBalance, SickLeaveBalance, EarnedLeaveBalance,
+              OptionalLeaveBalance, MenstrualLeaveBalance, MonthlyLeaveEntitlement
+       FROM users WHERE Id = ? LIMIT 1`,
+      [Number(req.user.id)]
+    );
+
     const pendingMap = await getPendingReservedByType(getPool(), req.user.id);
-    const bundle = buildBalanceBundle(req.user, pendingMap);
+    const bundle = buildBalanceBundle(freshUser || req.user, pendingMap);
 
     res.json({
       leaves,
       myBalance: bundle.stored,
       myPendingReserved: bundle.pending,
       myAvailableBalance: bundle.available,
+      paidLeaveCycle,
       balances,
     });
   } catch (err) {
@@ -143,7 +262,33 @@ router.post('/', requireAuth, requirePasswordChanged, async (req, res) => {
     if (e < s) {
       return res.status(400).json({ error: 'End date cannot be earlier than start date.' });
     }
-    const days_count = Math.round((e - s) / 86400000) + 1;
+
+    // Calculate eligible working leave days excluding official Holidays and WOFF
+    const [holRows] = await getPool().query(
+      'SELECT HolidayDate FROM holidays WHERE HolidayDate >= ? AND HolidayDate <= ?',
+      [start_date, end_date]
+    );
+    const holidaySet = new Set(
+      holRows.map((h) =>
+        h.HolidayDate instanceof Date ? formatLocalDate(h.HolidayDate) : String(h.HolidayDate).slice(0, 10)
+      )
+    );
+    let eligibleDays = 0;
+    const cursor = new Date(s.getTime());
+    while (cursor <= e) {
+      const dk = formatLocalDate(cursor);
+      const isHol = holidaySet.has(dk);
+      const isWoff = getWeeklyOffInfo(cursor.getFullYear(), cursor.getMonth() + 1, cursor.getDate()).isWeeklyOff;
+      if (!isHol && !isWoff) eligibleDays += 1;
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    const calendarDays = Math.round((e - s) / 86400000) + 1;
+    const days_count = eligibleDays > 0 ? eligibleDays : calendarDays;
+    if (eligibleDays === 0) {
+      return res.status(400).json({
+        error: 'Selected dates consist only of official Holidays or Weekly Offs (WOFF). No leave deduction is required.',
+      });
+    }
 
     // Optional multi-type leave allocation validation
     let cleanAllocations = [];
@@ -254,7 +399,43 @@ router.post('/', requireAuth, requirePasswordChanged, async (req, res) => {
 
     const allLeaves = await store.getLeaveRequests({ userId: req.user.id });
     const fullCreated = allLeaves.find((l) => Number(l.id) === Number(createdLeave.id));
-    emitAppSync({ scope: 'leaves', userIds: [req.user.id] });
+    emitAppSync({ scope: 'leaves', userIds: [req.user.id, createdLeave.manager_user_id] });
+
+    // Real-time deduplicated notifications to assigned Manager + all authorized Admins
+    try {
+      const recipients = new Set();
+      if (createdLeave.manager_user_id) recipients.add(Number(createdLeave.manager_user_id));
+      const [adminRows] = await getPool().query(
+        `SELECT u.Id FROM users u
+         INNER JOIN roles r ON r.Id = u.RoleId
+         WHERE u.IsDeleted = 0 AND UPPER(COALESCE(u.Status, 'ACTIVE')) = 'ACTIVE'
+           AND UPPER(r.RoleName) = 'ADMIN'`
+      );
+      for (const a of adminRows) recipients.add(Number(a.Id));
+      recipients.delete(Number(req.user.id));
+
+      const empName = req.user.full_name || req.user.employee_name || 'Employee';
+      const notifPayload = {
+        id: `lv-new-${createdLeave.id}`,
+        kind: 'leave_request',
+        title: `Leave Request: ${empName}`,
+        body: `${empName} (${req.user.ps_number || ''}) has requested ${days_count} day${days_count === 1 ? '' : 's'} of ${leave_type} (${start_date} to ${end_date}).`,
+        leaveId: Number(createdLeave.id),
+        employeeId: Number(req.user.id),
+        employeeName: empName,
+        psNumber: req.user.ps_number || '',
+        leaveType: leave_type,
+        startDate: start_date,
+        endDate: end_date,
+        totalDays: days_count,
+        status: 'Pending',
+      };
+      for (const rid of recipients) {
+        emitToUser(rid, 'comm:notification', notifPayload);
+      }
+    } catch {
+      // non-fatal notification error
+    }
 
     res.status(201).json({
       leave: {
@@ -301,7 +482,25 @@ router.patch('/:id/review', requireAuth, requirePasswordChanged, requireRole('AD
       review_comment,
     });
     if (!updated) return res.status(404).json({ error: 'Leave request not found' });
-    emitAppSync({ scope: 'leaves', userIds: [updated.user_id] });
+
+    // Live sync Leaves, Attendance, Calendar, DPR & Dashboards
+    emitAppSync({ scope: 'leaves', userIds: [updated.user_id, Number(req.user.id)] });
+    emitAppSync({ scope: 'attendance', userIds: [updated.user_id] });
+    emitAppSync({ scope: 'dpr', userIds: [updated.user_id] });
+
+    // Real-time decision notification to the requesting employee
+    emitToUser(Number(updated.user_id), 'comm:notification', {
+      id: `lv-dec-${updated.id}-${status}`,
+      kind: 'leave_decision',
+      title: `Leave ${status}`,
+      body: `Your ${updated.days_count} day${Number(updated.days_count) === 1 ? '' : 's'} ${updated.leave_type} request (${updated.start_date} to ${updated.end_date}) was ${status.toLowerCase()}.`,
+      leaveId: Number(updated.id),
+      status,
+      leaveType: updated.leave_type,
+      startDate: updated.start_date,
+      endDate: updated.end_date,
+      totalDays: updated.days_count,
+    });
 
     res.json({ leave: updated });
   } catch (err) {

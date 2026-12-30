@@ -46,6 +46,8 @@ export function CommunicationProvider({ children }) {
   // Global call state (works across EVERY page!)
   const [incomingCall, setIncomingCall] = useState(null);
   const [activeCall, setActiveCall] = useState(null);
+  const [heldCall, setHeldCall] = useState(null); // Secondary call placed On Hold during switch
+  const [remoteOnHold, setRemoteOnHold] = useState(false);
   const [callMinimized, setCallMinimized] = useState(false);
   const [callMaximized, setCallMaximized] = useState(false);
   const [callSeconds, setCallSeconds] = useState(0);
@@ -53,6 +55,27 @@ export function CommunicationProvider({ children }) {
   const [camOff, setCamOff] = useState(false);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [hasRemoteVideo, setHasRemoteVideo] = useState(false);
+
+  // Permission-based Remote Control signaling state
+  const [rcIncomingRequest, setRcIncomingRequest] = useState(null); // { callId, fromUser }
+  const [rcPendingRequest, setRcPendingRequest] = useState(false);
+  const [rcActiveOwner, setRcActiveOwner] = useState(false);
+  const [rcActiveViewer, setRcActiveViewer] = useState(false);
+
+  // Unanswered announcement guard ref
+  const announcedCallIdsRef = useRef(new Set());
+  const heldPcRef = useRef(null);
+
+  // Audio device selection & hot-swap state (System Default by default — NO headset required!)
+  const [audioInputDevices, setAudioInputDevices] = useState([]);
+  const [audioOutputDevices, setAudioOutputDevices] = useState([]);
+  const [selectedMicId, setSelectedMicId] = useState(() => {
+    try { return localStorage.getItem('attendflow_audio_mic') || ''; } catch { return ''; }
+  });
+  const [selectedSpeakerId, setSelectedSpeakerId] = useState(() => {
+    try { return localStorage.getItem('attendflow_audio_speaker') || ''; } catch { return ''; }
+  });
+  const [audioSettingsOpen, setAudioSettingsOpen] = useState(false);
 
   // Electron screen/window picker state
   const [screenPickerOpen, setScreenPickerOpen] = useState(false);
@@ -152,13 +175,66 @@ export function CommunicationProvider({ children }) {
     return () => clearInterval(id);
   }, [activeCall?.status, activeCall?.callId]);
 
-  const stopScreenShare = useCallback(async () => {
+  const cancelVoiceAnnouncement = useCallback(() => {
+    try {
+      if (typeof window !== 'undefined' && window.speechSynthesis) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const speakUnavailableAnnouncement = useCallback((calleeName, onDone) => {
+    const safeName = String(calleeName || 'The employee').trim();
+    const message = `${safeName} is currently unavailable. Please try again later.`;
+    try {
+      if (typeof window === 'undefined' || !window.speechSynthesis) {
+        setTimeout(() => onDone?.(), 2600);
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(message);
+      utter.lang = 'en-IN';
+      utter.rate = 0.96;
+      utter.pitch = 1.04;
+      const voices = window.speechSynthesis.getVoices?.() || [];
+      const femaleVoice =
+        voices.find((v) => /zira|aria|jenny|samantha|victoria|karen|google uk english female|female/i.test(v.name) && /^en/i.test(v.lang)) ||
+        voices.find((v) => /zira|aria|jenny|samantha|victoria|karen|female/i.test(v.name)) ||
+        voices.find((v) => /^en/i.test(v.lang));
+      if (femaleVoice) utter.voice = femaleVoice;
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        onDone?.();
+      };
+      utter.onend = done;
+      utter.onerror = done;
+      window.speechSynthesis.speak(utter);
+      // Safety fallback if browser speech engine never fires onend
+      setTimeout(done, 8000);
+    } catch {
+      setTimeout(() => onDone?.(), 2600);
+    }
+  }, []);
+
+  const clearRemoteControlState = useCallback(() => {
+    setRcIncomingRequest(null);
+    setRcPendingRequest(false);
+    setRcActiveOwner(false);
+    setRcActiveViewer(false);
+  }, []);
+
+  const stopScreenShare = useCallback(async (notifyPeer = true) => {
     if (screenStreamRef.current) {
       screenStreamRef.current.getTracks().forEach((t) => t.stop());
       screenStreamRef.current = null;
     }
     setIsScreenSharing(false);
-    // Restore camera video track if active
+    clearRemoteControlState();
+    // Restore camera video track if active (or null for audio-only call)
     const camTrack = localStreamRef.current?.getVideoTracks()?.[0] || null;
     if (pcRef.current) {
       const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'video');
@@ -170,10 +246,19 @@ export function CommunicationProvider({ children }) {
         }
       }
     }
-  }, []);
+    if (notifyPeer && activeCall?.callId && activeCall?.peerUser?.id) {
+      socketRef.current?.emit('screen:stopped', {
+        callId: activeCall.callId,
+        toUserId: activeCall.peerUser.id,
+      });
+    }
+  }, [activeCall, clearRemoteControlState]);
 
   const cleanupMedia = useCallback(() => {
     stopRingtone();
+    cancelVoiceAnnouncement();
+    clearRemoteControlState();
+    setRemoteOnHold(false);
     if (screenStreamRef.current) {
       screenStreamRef.current.getTracks().forEach((t) => t.stop());
       screenStreamRef.current = null;
@@ -196,7 +281,7 @@ export function CommunicationProvider({ children }) {
     setCallMaximized(false);
     setHasRemoteVideo(false);
     setScreenPickerOpen(false);
-  }, [stopRingtone]);
+  }, [stopRingtone, cancelVoiceAnnouncement, clearRemoteControlState]);
 
   const createPeerConnection = useCallback((callId, peerUserId) => {
     const pc = new RTCPeerConnection(RTC_CONFIG);
@@ -225,38 +310,199 @@ export function CommunicationProvider({ children }) {
     return pc;
   }, []);
 
+  const refreshAudioDevices = useCallback(async () => {
+    try {
+      if (!navigator.mediaDevices?.enumerateDevices) return { inputs: [], outputs: [] };
+      const all = await navigator.mediaDevices.enumerateDevices();
+      const inputs = all
+        .filter((d) => d.kind === 'audioinput')
+        .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Microphone ${i + 1}` }));
+      const outputs = all
+        .filter((d) => d.kind === 'audiooutput')
+        .map((d, i) => ({ deviceId: d.deviceId, label: d.label || `Speaker ${i + 1}` }));
+      setAudioInputDevices(inputs);
+      setAudioOutputDevices(outputs);
+      // Clear stale saved device IDs when a headset is unplugged
+      setSelectedMicId((cur) => {
+        if (cur && !inputs.some((d) => d.deviceId === cur)) {
+          try { localStorage.removeItem('attendflow_audio_mic'); } catch {}
+          return '';
+        }
+        return cur;
+      });
+      setSelectedSpeakerId((cur) => {
+        if (cur && !outputs.some((d) => d.deviceId === cur)) {
+          try { localStorage.removeItem('attendflow_audio_speaker'); } catch {}
+          return '';
+        }
+        return cur;
+      });
+      return { inputs, outputs };
+    } catch {
+      return { inputs: [], outputs: [] };
+    }
+  }, []);
+
+  const applySpeakerSink = useCallback(async (sinkId) => {
+    const el = remoteAudioRef.current;
+    if (!el || typeof el.setSinkId !== 'function') return;
+    try {
+      await el.setSinkId(sinkId || '');
+    } catch {
+      try { await el.setSinkId(''); } catch {}
+    }
+  }, []);
+
   const acquireMediaStream = useCallback(async (wantVideo = false) => {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error('Audio/video calling is not supported on this device or browser.');
     }
-    if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
-      const devices = await navigator.mediaDevices.enumerateDevices();
-      if (!devices.some((d) => d.kind === 'audioinput')) {
-        throw new Error('No microphone detected. Please connect a microphone and try again.');
-      }
-      if (wantVideo && !devices.some((d) => d.kind === 'videoinput')) {
-        throw new Error('No camera detected. Please connect a camera or start an audio call.');
+
+    const attempt = async (constraints) => navigator.mediaDevices.getUserMedia(constraints);
+
+    let stream = null;
+    let lastErr = null;
+
+    // 1. Try selected mic with { ideal } (NEVER { exact }) only if user selected one
+    if (selectedMicId) {
+      try {
+        stream = await attempt({
+          audio: { deviceId: { ideal: selectedMicId } },
+          video: Boolean(wantVideo),
+        });
+      } catch (err) {
+        lastErr = err;
+        // Clear unavailable headset selection & fall back cleanly to System Default below
+        setSelectedMicId('');
+        try { localStorage.removeItem('attendflow_audio_mic'); } catch {}
       }
     }
+
+    // 2. System Default microphone fallback (pure audio: true — NO exact deviceId, NO restrictive constraints!)
+    if (!stream) {
+      try {
+        stream = await attempt({ audio: true, video: Boolean(wantVideo) });
+      } catch (err) {
+        lastErr = err;
+        // If video failed (e.g. camera busy/missing), retry audio-only once
+        if (wantVideo && err?.name !== 'NotAllowedError' && err?.name !== 'PermissionDeniedError') {
+          try {
+            stream = await attempt({ audio: true, video: false });
+          } catch (err2) {
+            lastErr = err2;
+          }
+        }
+      }
+    }
+
+    if (stream) {
+      refreshAudioDevices();
+      return stream;
+    }
+
+    const name = lastErr?.name || '';
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+      throw new Error('Microphone access is blocked. Please enable microphone permission in Windows Settings.');
+    }
+    if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+      throw new Error('No microphone is available. Please connect or enable a microphone.');
+    }
+    if (name === 'NotReadableError' || name === 'TrackStartError') {
+      throw new Error('Microphone exists but cannot be accessed. It may be in use by another application.');
+    }
+    if (name === 'OverconstrainedError') {
+      throw new Error('The selected microphone constraints cannot be satisfied.');
+    }
+    throw new Error(lastErr?.message || 'Unable to access microphone.');
+  }, [selectedMicId, refreshAudioDevices]);
+
+  const selectMicDevice = useCallback(async (deviceId) => {
+    const id = deviceId || '';
+    setSelectedMicId(id);
     try {
-      return await navigator.mediaDevices.getUserMedia({ audio: true, video: Boolean(wantVideo) });
-    } catch (err) {
-      const name = err?.name || '';
-      if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-        throw new Error('No microphone detected. Please connect a microphone and try again.');
+      if (id) localStorage.setItem('attendflow_audio_mic', id);
+      else localStorage.removeItem('attendflow_audio_mic');
+    } catch {}
+    // Hot-swap microphone inside active call without disconnecting!
+    if (pcRef.current && localStreamRef.current) {
+      try {
+        const nextStream = await navigator.mediaDevices.getUserMedia({
+          audio: id ? { deviceId: { ideal: id } } : true,
+          video: false,
+        });
+        const nextTrack = nextStream.getAudioTracks()[0];
+        if (!nextTrack) return;
+        nextTrack.enabled = !micMuted;
+        const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'audio');
+        if (sender) await sender.replaceTrack(nextTrack);
+        localStreamRef.current.getAudioTracks().forEach((t) => t.stop());
+        const videoTracks = localStreamRef.current.getVideoTracks();
+        localStreamRef.current = new MediaStream([nextTrack, ...videoTracks]);
+      } catch (err) {
+        showToast(err?.message || 'Unable to switch microphone.', 'error');
       }
-      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-        throw new Error('Microphone permission denied. Please allow microphone access and try again.');
-      }
-      if (name === 'NotReadableError' || name === 'TrackStartError') {
-        throw new Error('Microphone is unavailable or currently being used by another application.');
-      }
-      if (name === 'OverconstrainedError') {
-        return navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-      }
-      throw new Error(err?.message || 'Unable to access microphone/camera.');
     }
-  }, []);
+  }, [micMuted, showToast]);
+
+  const selectSpeakerDevice = useCallback(async (deviceId) => {
+    const id = deviceId || '';
+    setSelectedSpeakerId(id);
+    try {
+      if (id) localStorage.setItem('attendflow_audio_speaker', id);
+      else localStorage.removeItem('attendflow_audio_speaker');
+    } catch {}
+    await applySpeakerSink(id);
+  }, [applySpeakerSink]);
+
+  const testSpeaker = useCallback(() => {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+      osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.14);
+      gain.gain.setValueAtTime(0.08, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.36);
+    } catch {
+      showToast('Unable to play speaker test tone.', 'error');
+    }
+  }, [showToast]);
+
+  // Listen for headset plug/unplug events & recover audio track during active call
+  useEffect(() => {
+    refreshAudioDevices();
+    const onDeviceChange = async () => {
+      await refreshAudioDevices();
+      if (pcRef.current && localStreamRef.current) {
+        const curTrack = localStreamRef.current.getAudioTracks()[0];
+        if (!curTrack || curTrack.readyState === 'ended') {
+          try {
+            const fallback = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+            const nextTrack = fallback.getAudioTracks()[0];
+            if (nextTrack) {
+              nextTrack.enabled = !micMuted;
+              const sender = pcRef.current.getSenders().find((s) => s.track?.kind === 'audio');
+              if (sender) await sender.replaceTrack(nextTrack);
+              const videoTracks = localStreamRef.current.getVideoTracks();
+              localStreamRef.current = new MediaStream([nextTrack, ...videoTracks]);
+              showToast('Switched to default microphone.', 'info');
+            }
+          } catch {
+            // keep call alive; user can manually pick another device
+          }
+        }
+      }
+    };
+    navigator.mediaDevices?.addEventListener?.('devicechange', onDeviceChange);
+    return () => navigator.mediaDevices?.removeEventListener?.('devicechange', onDeviceChange);
+  }, [refreshAudioDevices, micMuted, showToast]);
 
   // Global persistent Socket.IO connection (NEVER disconnects on page switch or minimize!)
   useEffect(() => {
@@ -379,10 +625,24 @@ export function CommunicationProvider({ children }) {
         );
       }
       window.dispatchEvent(new CustomEvent('attendflow:comm-task', { detail: payload }));
+      loadConversations?.();
     });
     sock.on('comm:task_updated', (payload) => {
       showToast(`Task updated: ${payload?.title || 'Task'}`, 'info');
       window.dispatchEvent(new CustomEvent('attendflow:comm-task', { detail: payload }));
+    });
+    sock.on('comm:notification', (payload) => {
+      const nid = payload?.id ? String(payload.id) : null;
+      if (nid && notifiedTaskIdsRef.current.has(nid)) return;
+      if (nid) notifiedTaskIdsRef.current.add(nid);
+      const title = payload?.title || 'AttendFlow Notification';
+      const body = payload?.body || '';
+      showToast(`${title}${body ? ` — ${body}` : ''}`, payload?.kind === 'regularization_decision' && payload?.status === 'Rejected' ? 'warning' : 'info');
+      playMessageChime();
+      if (window.electronAPI?.sendDesktopNotification) {
+        window.electronAPI.sendDesktopNotification(title, body, payload || {});
+      }
+      window.dispatchEvent(new CustomEvent('attendflow:notification', { detail: payload }));
     });
 
     // Global incoming call (shows bottom-right on ANY page, deduplicated!)
@@ -416,12 +676,102 @@ export function CommunicationProvider({ children }) {
 
     sock.on('call:rejected', () => {
       stopRingtone();
+      cancelVoiceAnnouncement();
       showToast('Call declined.', 'info');
       cleanupMedia();
       setActiveCall(null);
     });
 
+    sock.on('call:busy', ({ message }) => {
+      stopRingtone();
+      cancelVoiceAnnouncement();
+      showToast(message || 'User is Busy', 'warning');
+      cleanupMedia();
+      setActiveCall(null);
+    });
+
+    sock.on('call:offline', ({ message }) => {
+      stopRingtone();
+      cancelVoiceAnnouncement();
+      showToast(message || 'Employee is Offline', 'info');
+      cleanupMedia();
+      setActiveCall(null);
+    });
+
+    sock.on('call:duplicate', ({ message }) => {
+      stopRingtone();
+      setCallMinimized(false);
+      showToast(message || 'Already in a call with this employee.', 'info');
+    });
+
+    sock.on('call:no_answer', ({ callId, calleeName }) => {
+      stopRingtone();
+      const key = String(callId || 'na');
+      if (announcedCallIdsRef.current.has(key)) return;
+      announcedCallIdsRef.current.add(key);
+      const name = calleeName || 'The employee';
+      setActiveCall((prev) =>
+        prev
+          ? { ...prev, status: 'NO_ANSWER', statusText: `${name} is currently unavailable.` }
+          : {
+              callId,
+              callType: 'AUDIO',
+              peerUser: { employee_name: name },
+              status: 'NO_ANSWER',
+              statusText: `${name} is currently unavailable.`,
+            }
+      );
+      setCallMinimized(false);
+      speakUnavailableAnnouncement(name, () => {
+        cleanupMedia();
+        setActiveCall(null);
+        window.dispatchEvent(new CustomEvent('attendflow:comm-call-ended'));
+      });
+    });
+
+    sock.on('call:hold', ({ onHold }) => {
+      setRemoteOnHold(Boolean(onHold));
+      if (remoteAudioRef.current) {
+        remoteAudioRef.current.muted = Boolean(onHold);
+      }
+    });
+
+    sock.on('screen:stopped', () => {
+      setHasRemoteVideo(false);
+      clearRemoteControlState();
+      if (remoteVideoRef.current) {
+        remoteVideoRef.current.srcObject = null;
+      }
+      showToast('Screen sharing stopped.', 'info');
+    });
+
+    // Remote Control Permission Signaling
+    sock.on('rc:request', (payload) => {
+      setRcIncomingRequest(payload);
+    });
+    sock.on('rc:allow', () => {
+      setRcPendingRequest(false);
+      setRcActiveViewer(true);
+      showToast('Remote control approved (note: native OS input addon required for live cursor injection).', 'info');
+    });
+    sock.on('rc:deny', () => {
+      setRcPendingRequest(false);
+      setRcActiveViewer(false);
+      showToast('Remote control request denied.', 'info');
+    });
+    sock.on('rc:revoke', () => {
+      setRcActiveViewer(false);
+      setRcPendingRequest(false);
+      showToast('Remote control revoked by screen owner.', 'info');
+    });
+    sock.on('rc:release', () => {
+      setRcActiveOwner(false);
+      setRcIncomingRequest(null);
+      showToast('Remote participant released control.', 'info');
+    });
+
     sock.on('call:ended', () => {
+      stopRingtone();
       cleanupMedia();
       setActiveCall(null);
       setIncomingCall(null);
@@ -463,6 +813,40 @@ export function CommunicationProvider({ children }) {
     };
   }, [myId, refreshUnreadCount, startRingtone, stopRingtone, cleanupMedia, createPeerConnection, showToast]);
 
+  // Windows Taskbar Unread Message Count Badge (Electron overlay icon)
+  useEffect(() => {
+    if (!window.electronAPI?.setUnreadBadge) return;
+    const count = Math.max(0, Number(totalUnread || 0));
+    if (count === 0) {
+      window.electronAPI.setUnreadBadge(0, null).catch(() => {});
+      return;
+    }
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 32;
+      canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.beginPath();
+      ctx.arc(16, 16, 15, 0, Math.PI * 2);
+      ctx.fillStyle = '#EF4444';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+      const label = count > 99 ? '99+' : String(count);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `bold ${label.length >= 3 ? 11 : label.length === 2 ? 14 : 18}px Segoe UI, Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 16, 17);
+      const dataUrl = canvas.toDataURL('image/png');
+      window.electronAPI.setUnreadBadge(count, dataUrl).catch(() => {});
+    } catch {
+      // ignore canvas errors
+    }
+  }, [totalUnread]);
+
   // Clicking native Electron notification restores/focuses app and routes target
   useEffect(() => {
     if (!window.electronAPI?.onNotificationClick) return undefined;
@@ -476,12 +860,35 @@ export function CommunicationProvider({ children }) {
 
   const startCall = useCallback(
     async ({ conversationId, displayName, avatarUrl, targetUserIds, callType = 'AUDIO', isGroup = false }) => {
-      if (activeCall) return;
+      if (!targetUserIds?.length) return;
+      // Prevent duplicate call to the same employee
+      if (activeCall && Number(activeCall.peerUser?.id) === Number(targetUserIds[0])) {
+        setCallMinimized(false);
+        showToast('Already in a call with this employee.', 'info');
+        return;
+      }
+      // If calling a DIFFERENT employee while already in a call, place current call On Hold!
+      if (activeCall && activeCall.status === 'CONNECTED' && !heldCall) {
+        if (pcRef.current) {
+          heldPcRef.current = pcRef.current;
+          pcRef.current = null;
+        }
+        socketRef.current?.emit('call:hold', {
+          callId: activeCall.callId,
+          toUserId: activeCall.peerUser?.id,
+          onHold: true,
+        });
+        setHeldCall({ ...activeCall, status: 'ON_HOLD' });
+      } else if (activeCall) {
+        setCallMinimized(false);
+        showToast('Already handling two calls. End one call before starting another.', 'warning');
+        return;
+      }
       if (callType === 'VIDEO' && !hasCamera) {
         showToast('Camera not available.', 'error');
         return;
       }
-      if (!targetUserIds?.length) return;
+      cancelVoiceAnnouncement();
       try {
         const stream = await acquireMediaStream(callType === 'VIDEO');
         localStreamRef.current = stream;
@@ -500,6 +907,7 @@ export function CommunicationProvider({ children }) {
           status: 'CALLING',
         });
         setCallMinimized(false);
+        startRingtone();
         setTimeout(() => {
           if (localVideoRef.current) localVideoRef.current.srcObject = stream;
         }, 80);
@@ -509,14 +917,95 @@ export function CommunicationProvider({ children }) {
           targetUserIds,
           callType,
           isGroup,
+          calleeName: displayName || '',
         });
       } catch (err) {
         cleanupMedia();
         showToast(err.message || 'Unable to start call.', 'error');
       }
     },
-    [activeCall, hasCamera, acquireMediaStream, createPeerConnection, cleanupMedia, showToast]
+    [activeCall, heldCall, hasCamera, acquireMediaStream, createPeerConnection, cleanupMedia, startRingtone, cancelVoiceAnnouncement, showToast]
   );
+
+  const switchCalls = useCallback(() => {
+    if (!activeCall || !heldCall) return;
+    const prevActive = activeCall;
+    const prevHeld = heldCall;
+    const prevActivePc = pcRef.current;
+    const prevHeldPc = heldPcRef.current;
+
+    // Put active on hold & resume held
+    socketRef.current?.emit('call:hold', {
+      callId: prevActive.callId,
+      toUserId: prevActive.peerUser?.id,
+      onHold: true,
+    });
+    socketRef.current?.emit('call:hold', {
+      callId: prevHeld.callId,
+      toUserId: prevHeld.peerUser?.id,
+      onHold: false,
+    });
+
+    pcRef.current = prevHeldPc;
+    heldPcRef.current = prevActivePc;
+    setActiveCall({ ...prevHeld, status: 'CONNECTED' });
+    setHeldCall({ ...prevActive, status: 'ON_HOLD' });
+  }, [activeCall, heldCall]);
+
+  const requestRemoteControl = useCallback(() => {
+    if (!activeCall?.callId || !activeCall?.peerUser?.id) return;
+    setRcPendingRequest(true);
+    socketRef.current?.emit('rc:request', {
+      callId: activeCall.callId,
+      toUserId: activeCall.peerUser.id,
+    });
+  }, [activeCall]);
+
+  const allowRemoteControl = useCallback(() => {
+    if (!rcIncomingRequest) return;
+    setRcActiveOwner(true);
+    socketRef.current?.emit('rc:allow', {
+      callId: rcIncomingRequest.callId,
+      toUserId: rcIncomingRequest.fromUser?.id,
+    });
+    setRcIncomingRequest(null);
+  }, [rcIncomingRequest]);
+
+  const denyRemoteControl = useCallback(() => {
+    if (!rcIncomingRequest) return;
+    socketRef.current?.emit('rc:deny', {
+      callId: rcIncomingRequest.callId,
+      toUserId: rcIncomingRequest.fromUser?.id,
+    });
+    setRcIncomingRequest(null);
+  }, [rcIncomingRequest]);
+
+  const revokeRemoteControl = useCallback(() => {
+    setRcActiveOwner(false);
+    if (activeCall?.callId && activeCall?.peerUser?.id) {
+      socketRef.current?.emit('rc:revoke', {
+        callId: activeCall.callId,
+        toUserId: activeCall.peerUser.id,
+      });
+    }
+  }, [activeCall]);
+
+  const releaseRemoteControl = useCallback(() => {
+    setRcActiveViewer(false);
+    setRcPendingRequest(false);
+    if (activeCall?.callId && activeCall?.peerUser?.id) {
+      socketRef.current?.emit('rc:release', {
+        callId: activeCall.callId,
+        toUserId: activeCall.peerUser.id,
+      });
+    }
+  }, [activeCall]);
+
+  const dismissNoAnswer = useCallback(() => {
+    cancelVoiceAnnouncement();
+    cleanupMedia();
+    setActiveCall(null);
+  }, [cancelVoiceAnnouncement, cleanupMedia]);
 
   const acceptIncomingCall = useCallback(async () => {
     if (!incomingCall) return;
@@ -727,6 +1216,19 @@ export function CommunicationProvider({ children }) {
         hasCamera,
         incomingCall,
         activeCall,
+        heldCall,
+        remoteOnHold,
+        switchCalls,
+        dismissNoAnswer,
+        rcIncomingRequest,
+        rcPendingRequest,
+        rcActiveOwner,
+        rcActiveViewer,
+        requestRemoteControl,
+        allowRemoteControl,
+        denyRemoteControl,
+        revokeRemoteControl,
+        releaseRemoteControl,
         callMinimized,
         setCallMinimized,
         callMaximized,
@@ -753,6 +1255,16 @@ export function CommunicationProvider({ children }) {
         remoteVideoRef,
         remoteAudioRef,
         localVideoRef,
+        audioInputDevices,
+        audioOutputDevices,
+        selectedMicId,
+        selectedSpeakerId,
+        audioSettingsOpen,
+        setAudioSettingsOpen,
+        refreshAudioDevices,
+        selectMicDevice,
+        selectSpeakerDevice,
+        testSpeaker,
         viewingProfileId,
         openEmployeeProfile: (id) => setViewingProfileId(Number(id)),
         closeEmployeeProfile: () => setViewingProfileId(null),

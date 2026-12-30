@@ -82,6 +82,28 @@ const groupAvatarUpload = multer({
   },
 });
 
+const CHAT_BG_DIR = path.join(CHAT_STORAGE_ROOT, 'backgrounds');
+const chatBgUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(CHAT_BG_DIR, { recursive: true });
+      cb(null, CHAT_BG_DIR);
+    },
+    filename: (_req, file, cb) => {
+      const ext = path.extname(file.originalname || '').toLowerCase();
+      cb(null, `bg-${crypto.randomUUID()}${GROUP_AVATAR_EXTS.has(ext) ? ext : '.png'}`);
+    },
+  }),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!GROUP_AVATAR_EXTS.has(ext)) {
+      return cb(new Error('Only JPG, PNG, WEBP, or GIF images are allowed for chat backgrounds.'));
+    }
+    return cb(null, true);
+  },
+});
+
 async function assertParticipant(conversationId, userId) {
   const [[row]] = await getPool().query(
     'SELECT id FROM chat_participants WHERE conversation_id = ? AND user_id = ? LIMIT 1',
@@ -153,6 +175,114 @@ async function insertMessageAndReceipts(connOrPool, { conversationId, senderId, 
 }
 
 // ---------- 1. SEARCH EMPLOYEES (never dumped by default in sidebar) ----------
+// ---------- CHAT MESSAGE TRANSLATION (SEPARATE FROM APP LANGUAGE) ----------
+const CHAT_TRANSLATE_LANGUAGES = [
+  { code: 'en', name: 'English', nativeName: 'English' },
+  { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்' },
+  { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी' },
+  { code: 'te', name: 'Telugu', nativeName: 'తెలుగు' },
+  { code: 'ml', name: 'Malayalam', nativeName: 'മലയാളം' },
+  { code: 'kn', name: 'Kannada', nativeName: 'ಕನ್ನಡ' },
+  { code: 'mr', name: 'Marathi', nativeName: 'मराठी' },
+  { code: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી' },
+  { code: 'bn', name: 'Bengali', nativeName: 'বাংলা' },
+  { code: 'pa', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ' },
+  { code: 'ur', name: 'Urdu', nativeName: 'اردو' },
+  { code: 'ar', name: 'Arabic', nativeName: 'العربية' },
+  { code: 'fr', name: 'French', nativeName: 'Français' },
+  { code: 'de', name: 'German', nativeName: 'Deutsch' },
+  { code: 'es', name: 'Spanish', nativeName: 'Español' },
+  { code: 'ja', name: 'Japanese', nativeName: '日本語' },
+  { code: 'ko', name: 'Korean', nativeName: '한국어' },
+  { code: 'zh-CN', name: 'Chinese', nativeName: '中文' },
+];
+const VALID_TRANSLATE_CODES = new Set(CHAT_TRANSLATE_LANGUAGES.map((l) => l.code));
+const translationCache = new Map();
+const TRANSLATION_CACHE_MAX = 500;
+
+function getCachedTranslation(key) {
+  if (!translationCache.has(key)) return null;
+  const val = translationCache.get(key);
+  translationCache.delete(key);
+  translationCache.set(key, val);
+  return val;
+}
+
+function setCachedTranslation(key, val) {
+  if (translationCache.size >= TRANSLATION_CACHE_MAX) {
+    const oldestKey = translationCache.keys().next().value;
+    if (oldestKey) translationCache.delete(oldestKey);
+  }
+  translationCache.set(key, val);
+}
+
+router.get('/translate/languages', requireAuth, requirePasswordChanged, (_req, res) => {
+  res.json({ languages: CHAT_TRANSLATE_LANGUAGES });
+});
+
+router.post('/translate', requireAuth, requirePasswordChanged, async (req, res) => {
+  try {
+    const rawText = String(req.body?.text || '').trim();
+    const targetLang = String(req.body?.target_lang || '').trim();
+    if (!rawText) {
+      return res.status(400).json({ error: 'Text is required for translation.' });
+    }
+    if (rawText.length > 5000) {
+      return res.status(400).json({ error: 'Message is too long to translate (max 5000 characters).' });
+    }
+    if (!VALID_TRANSLATE_CODES.has(targetLang)) {
+      return res.status(400).json({ error: 'Unsupported target translation language.' });
+    }
+
+    const cacheKey = `${targetLang}::${rawText}`;
+    const cached = getCachedTranslation(cacheKey);
+    if (cached) {
+      return res.json({ ...cached, cached: true });
+    }
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    let data;
+    try {
+      const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(targetLang)}&dt=t&q=${encodeURIComponent(rawText)}`;
+      const resp = await fetch(url, {
+        method: 'GET',
+        signal: controller.signal,
+        headers: { 'User-Agent': 'AttendFlow/1.0' },
+      });
+      if (!resp.ok) {
+        throw new Error(`Translation service returned status ${resp.status}.`);
+      }
+      data = await resp.json();
+    } finally {
+      clearTimeout(timeoutId);
+    }
+
+    const segments = Array.isArray(data?.[0]) ? data[0] : [];
+    const translatedText = segments.map((seg) => (Array.isArray(seg) ? String(seg[0] || '') : '')).join('').trim();
+    const detectedSourceLang = typeof data?.[2] === 'string' ? data[2] : 'auto';
+
+    if (!translatedText) {
+      throw new Error('Translation provider returned an empty result.');
+    }
+
+    const result = {
+      translated_text: translatedText,
+      detected_source_lang: detectedSourceLang,
+      target_lang: targetLang,
+    };
+    setCachedTranslation(cacheKey, result);
+    res.json({ ...result, cached: false });
+  } catch (err) {
+    const isAbort = err?.name === 'AbortError';
+    res.status(502).json({
+      error: isAbort
+        ? 'Translation request timed out. Please try again.'
+        : 'Unable to translate message right now. Please check network connectivity and try again.',
+    });
+  }
+});
+
 router.get('/employees', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
     const q = String(req.query.q || '').trim().toLowerCase();
@@ -203,7 +333,7 @@ router.get('/conversations', requireAuth, requirePasswordChanged, async (req, re
       `SELECT c.id, c.conversation_type, c.pair_key, c.created_at, c.updated_at,
               cp.last_read_message_id,
               g.id AS group_id, g.group_name, g.description AS group_description,
-              g.owner_user_id,
+              g.owner_user_id, g.group_avatar_path, g.updated_at AS group_updated_at,
               COALESCE(pref.is_pinned, 0) AS is_pinned,
               COALESCE(pref.is_favorite, 0) AS is_favorite,
               COALESCE(pref.is_hidden, 0) AS is_hidden,
@@ -247,10 +377,82 @@ router.get('/conversations', requireAuth, requirePasswordChanged, async (req, re
       if (c.conversation_type === 'GROUP' && !c.group_id) {
         continue;
       }
-      // Show PRIVATE conversation only if self/group OR has at least 1 message
-      if (c.conversation_type === 'PRIVATE' && !lastMsg && Number(c.is_favorite) === 0 && Number(c.is_pinned) === 0) {
-        // Still allow viewing if opened via search; just keep clean list
+
+      // Also check latest call and task activity so calls, tasks & notes surface in Recent Chats
+      const [[lastCall]] =
+        c.conversation_type === 'PRIVATE'
+          ? await getPool().query(
+              `SELECT cc.id, cc.call_type, cc.call_status, cc.initiator_user_id, cc.started_at AS created_at
+               FROM chat_calls cc
+               WHERE cc.conversation_id = ?
+               ORDER BY cc.id DESC
+               LIMIT 1`,
+              [c.id]
+            )
+          : [[]];
+
+      const [[lastTask]] =
+        c.conversation_type === 'PRIVATE'
+          ? await getPool().query(
+              `SELECT t.id, t.title, t.created_by, t.created_at
+               FROM chat_tasks t
+               WHERE t.conversation_id = ?
+               ORDER BY t.id DESC
+               LIMIT 1`,
+              [c.id]
+            )
+          : [[]];
+
+      // Show PRIVATE conversation if it has ANY message, call, task, note, favorite or pin
+      if (
+        c.conversation_type === 'PRIVATE' &&
+        !lastMsg &&
+        !lastCall &&
+        !lastTask &&
+        Number(c.is_favorite) === 0 &&
+        Number(c.is_pinned) === 0
+      ) {
         continue;
+      }
+
+      // Pick the newest activity preview without inflating unread text message counts
+      let effectiveLastMsg = lastMsg || null;
+      let latestActivityAt = lastMsg?.created_at || null;
+      const considerActivity = (ts, syntheticMsg) => {
+        if (!ts) return;
+        const tMs = new Date(ts).getTime();
+        const curMs = latestActivityAt ? new Date(latestActivityAt).getTime() : 0;
+        if (tMs > curMs) {
+          latestActivityAt = ts;
+          effectiveLastMsg = syntheticMsg;
+        }
+      };
+
+      if (lastCall?.created_at) {
+        const preview =
+          lastCall.call_status === 'MISSED' || lastCall.call_status === 'NO_ANSWER'
+            ? 'Missed Call'
+            : lastCall.call_type === 'VIDEO'
+              ? 'Video Call'
+              : 'Audio Call';
+        considerActivity(lastCall.created_at, {
+          id: `call-${lastCall.id}`,
+          sender_id: lastCall.initiator_user_id,
+          message_type: 'CALL_ACTIVITY',
+          message_text: preview,
+          created_at: lastCall.created_at,
+          sender_name: '',
+        });
+      }
+      if (lastTask?.created_at) {
+        considerActivity(lastTask.created_at, {
+          id: `task-${lastTask.id}`,
+          sender_id: lastTask.created_by,
+          message_type: 'TASK_ACTIVITY',
+          message_text: `Task Assigned: ${lastTask.title || 'Task'}`,
+          created_at: lastTask.created_at,
+          sender_name: '',
+        });
       }
 
       const [[unreadRow]] = await getPool().query(
@@ -296,7 +498,11 @@ router.get('/conversations', requireAuth, requirePasswordChanged, async (req, re
             ? 'Personal notes & files'
             : primaryPartner?.designation || '',
         avatar_url:
-          c.conversation_type === 'GROUP' ? '' : primaryPartner?.profile_image_url || '',
+          c.conversation_type === 'GROUP'
+            ? c.group_avatar_path
+              ? `/api/communication/groups/${c.group_id}/avatar?v=${encodeURIComponent(c.group_updated_at || '')}`
+              : ''
+            : primaryPartner?.profile_image_url || '',
         presence: partnerPresence,
         online: partnerPresence !== 'OFFLINE',
         is_pinned: Boolean(c.is_pinned),
@@ -308,13 +514,18 @@ router.get('/conversations', requireAuth, requirePasswordChanged, async (req, re
           presence: getUserPresence(p.id),
           online: isUserOnline(p.id),
         })),
-        last_message: lastMsg || null,
+        last_message: effectiveLastMsg,
         unread_count: isSelf ? 0 : Math.max(Number(unreadRow?.cnt || 0), c.mark_unread ? 1 : 0),
-        updated_at: lastMsg?.created_at || c.updated_at || c.created_at,
+        updated_at: latestActivityAt || c.updated_at || c.created_at,
       });
     }
 
-    results.sort((a, b) => new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime());
+    results.sort((a, b) => {
+      if (Boolean(a.is_pinned) !== Boolean(b.is_pinned)) {
+        return a.is_pinned ? -1 : 1;
+      }
+      return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
+    });
     res.json({
       conversations: results,
       global_bg_value: userSettings?.global_bg_value || null,
@@ -394,6 +605,12 @@ router.patch('/conversations/:id/preferences', requireAuth, requirePasswordChang
     }
     const { is_pinned, is_favorite, is_hidden, mark_unread, bg_value } = req.body || {};
 
+    if (bg_value !== undefined && bg_value !== null && String(bg_value).length > 4096) {
+      return res.status(400).json({
+        error: 'Background value is too large. Please upload the image file instead of pasting Base64 data.',
+      });
+    }
+
     await getPool().query(
       `INSERT INTO chat_conversation_preferences (user_id, conversation_id, is_pinned, is_favorite, is_hidden, mark_unread, bg_value)
        VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -435,11 +652,44 @@ router.patch('/conversations/:id/preferences', requireAuth, requirePasswordChang
   }
 });
 
+// Upload chat background image file (stores short URL in MySQL instead of giant Base64!)
+router.post(
+  '/settings/background/upload',
+  requireAuth,
+  requirePasswordChanged,
+  chatBgUpload.single('background'),
+  (req, res) => {
+    if (!req.file) {
+      return res.status(400).json({ error: 'Background image file is required.' });
+    }
+    res.status(201).json({
+      ok: true,
+      url: `/communication/backgrounds/${req.file.filename}`,
+    });
+  }
+);
+
+router.get('/backgrounds/:filename', (req, res) => {
+  const safeName = path.basename(String(req.params.filename || ''));
+  if (!safeName) return res.status(404).end();
+  const fullPath = path.resolve(CHAT_BG_DIR, safeName);
+  if (!fullPath.startsWith(CHAT_BG_DIR) || !fs.existsSync(fullPath)) {
+    return res.status(404).end();
+  }
+  res.setHeader('Cache-Control', 'public, max-age=86400');
+  res.sendFile(fullPath);
+});
+
 // Global chat background preference
 router.patch('/settings/background', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
     const userId = Number(req.user.id);
     const val = req.body?.global_bg_value ? String(req.body.global_bg_value) : null;
+    if (val && val.length > 4096) {
+      return res.status(400).json({
+        error: 'Background value is too large. Please upload the image file instead of pasting Base64 data.',
+      });
+    }
     await getPool().query(
       `INSERT INTO chat_user_settings (user_id, global_bg_value) VALUES (?, ?)
        ON DUPLICATE KEY UPDATE global_bg_value = VALUES(global_bg_value)`,
@@ -492,7 +742,25 @@ router.post('/groups', requireAuth, requirePasswordChanged, async (req, res) => 
   }
 });
 
-// ---------- 5B. GET GROUP DETAILS & MEMBER LIST (READ-ONLY FOR MEMBERS, MANAGE FOR ADMIN) ----------
+async function getGroupAccess(groupId, user) {
+  const uid = Number(user?.id || 0);
+  const [[group]] = await getPool().query(
+    'SELECT id, conversation_id, owner_user_id, group_name, description, group_avatar_path, created_at, updated_at FROM chat_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1',
+    [Number(groupId)]
+  );
+  if (!group) return { group: null, isCreator: false, isGroupAdmin: false, canManage: false, memberRole: 'MEMBER' };
+  const isCreator = Number(group.owner_user_id) === uid;
+  const [[gm]] = await getPool().query(
+    'SELECT group_role FROM chat_group_members WHERE group_id = ? AND user_id = ? AND left_at IS NULL LIMIT 1',
+    [group.id, uid]
+  );
+  const memberRole = isCreator ? 'CREATOR' : String(gm?.group_role || 'MEMBER').toUpperCase();
+  const isGroupAdmin = isCreator || memberRole === 'ADMIN';
+  const canManage = isGroupAdmin || isAdminRole(user);
+  return { group, isCreator, isGroupAdmin, canManage, memberRole };
+}
+
+// ---------- 5B. GET GROUP DETAILS & MEMBER LIST ----------
 router.get('/groups/:groupId', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
     const userId = Number(req.user.id);
@@ -501,14 +769,8 @@ router.get('/groups/:groupId', requireAuth, requirePasswordChanged, async (req, 
       return res.status(400).json({ error: 'Invalid group ID.' });
     }
     const admin = isAdminRole(req.user);
-
-    const [[group]] = await getPool().query(
-      `SELECT id, conversation_id, group_name, description, owner_user_id, group_avatar_path, created_at
-       FROM chat_groups
-       WHERE id = ? AND deleted_at IS NULL
-       LIMIT 1`,
-      [groupId]
-    );
+    const access = await getGroupAccess(groupId, req.user);
+    const group = access.group;
     if (!group) return res.status(404).json({ error: 'Group not found.' });
 
     const isMember = await assertParticipant(group.conversation_id, userId);
@@ -519,29 +781,43 @@ router.get('/groups/:groupId', requireAuth, requirePasswordChanged, async (req, 
     const [members] = await getPool().query(
       `SELECT DISTINCT u.Id AS id, u.EmployeeName AS employee_name, u.PSNumber AS ps_number,
               u.Designation AS designation, u.ProfileImageUrl AS profile_image_url,
-              r.RoleName AS role_name
+              r.RoleName AS role_name,
+              gm.group_role AS group_role
        FROM chat_group_members gm
        INNER JOIN users u ON u.Id = gm.user_id
        LEFT JOIN roles r ON r.Id = u.RoleId
        WHERE gm.group_id = ? AND gm.left_at IS NULL AND u.IsDeleted = 0
-       ORDER BY u.EmployeeName ASC`,
-      [groupId]
+       ORDER BY (u.Id = ?) DESC, (gm.group_role = 'ADMIN') DESC, u.EmployeeName ASC`,
+      [groupId, group.owner_user_id]
     );
 
-    const membersWithPresence = members.map((m) => ({
-      ...m,
-      presence: getUserPresence(m.id),
-    }));
+    const membersWithPresence = members.map((m) => {
+      const role = Number(m.id) === Number(group.owner_user_id)
+        ? 'CREATOR'
+        : String(m.group_role || 'MEMBER').toUpperCase();
+      return {
+        ...m,
+        group_role: role,
+        is_creator: role === 'CREATOR',
+        is_group_admin: role === 'CREATOR' || role === 'ADMIN',
+        presence: getUserPresence(m.id),
+      };
+    });
 
     res.json({
-      isAdmin: admin,
+      isAdmin: access.canManage,
+      canManageGroup: access.canManage,
+      isCreator: access.isCreator,
+      isGroupAdmin: access.isGroupAdmin,
       group: {
         id: group.id,
         conversation_id: group.conversation_id,
         group_name: group.group_name,
         description: group.description || '',
         owner_user_id: group.owner_user_id,
-        group_avatar_url: group.group_avatar_path ? `/communication/groups/${group.id}/avatar` : '',
+        group_avatar_url: group.group_avatar_path
+          ? `/api/communication/groups/${group.id}/avatar?v=${encodeURIComponent(group.updated_at || Date.now())}`
+          : '',
         total_members: membersWithPresence.length,
         created_at: group.created_at,
       },
@@ -552,21 +828,72 @@ router.get('/groups/:groupId', requireAuth, requirePasswordChanged, async (req, 
   }
 });
 
-// ---------- 5C. EDIT GROUP DETAILS (ADMIN ONLY) ----------
+// ---------- 5B-2. GRANT / REVOKE GROUP ADMIN ROLE (GROUP CREATOR ONLY) ----------
+router.patch('/groups/:groupId/members/:memberId/role', requireAuth, requirePasswordChanged, async (req, res) => {
+  try {
+    const groupId = Number(req.params.groupId);
+    const memberId = Number(req.params.memberId);
+    const nextRole = String(req.body?.role || '').trim().toUpperCase();
+
+    if (!['ADMIN', 'MEMBER'].includes(nextRole)) {
+      return res.status(400).json({ error: "Role must be 'ADMIN' or 'MEMBER'." });
+    }
+
+    const access = await getGroupAccess(groupId, req.user);
+    if (!access.group) return res.status(404).json({ error: 'Group not found.' });
+    if (!access.isCreator) {
+      return res.status(403).json({ error: 'Only the original Group Creator can grant or revoke Group Admin access.' });
+    }
+    if (memberId === Number(access.group.owner_user_id)) {
+      return res.status(403).json({ error: "Cannot change the original Group Creator's role." });
+    }
+
+    const [[gm]] = await getPool().query(
+      'SELECT id, group_role FROM chat_group_members WHERE group_id = ? AND user_id = ? AND left_at IS NULL LIMIT 1',
+      [groupId, memberId]
+    );
+    if (!gm) return res.status(404).json({ error: 'Member not found in this group.' });
+
+    await getPool().query(
+      'UPDATE chat_group_members SET group_role = ? WHERE id = ?',
+      [nextRole, gm.id]
+    );
+
+    const groupName = access.group.group_name || 'Group';
+    emitToConversation(access.group.conversation_id, 'comm:group_updated', {
+      groupId,
+      conversationId: access.group.conversation_id,
+    });
+    emitToUser(memberId, 'comm:notification', {
+      id: `grp-role-${groupId}-${memberId}-${Date.now()}`,
+      kind: 'message',
+      title: nextRole === 'ADMIN' ? 'Promoted to Group Admin' : 'Group Admin Access Removed',
+      body:
+        nextRole === 'ADMIN'
+          ? `You are now a Group Admin of "${groupName}".`
+          : `Your Group Admin access for "${groupName}" was removed.`,
+      conversationId: access.group.conversation_id,
+      groupId,
+    });
+
+    res.json({ ok: true, memberId, group_role: nextRole });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------- 5C. EDIT GROUP DETAILS (CREATOR / GROUP ADMIN / APP ADMIN) ----------
 router.patch('/groups/:groupId', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
-    if (!isAdminRole(req.user)) {
-      return res.status(403).json({ error: 'Only Admin users can edit groups.' });
-    }
     const groupId = Number(req.params.groupId);
+    const access = await getGroupAccess(groupId, req.user);
+    if (!access.group) return res.status(404).json({ error: 'Group not found.' });
+    if (!access.canManage) {
+      return res.status(403).json({ error: 'Only Group Admins can edit group details.' });
+    }
+    const group = access.group;
     const groupName = req.body?.group_name !== undefined ? String(req.body.group_name).trim() : null;
     const description = req.body?.description !== undefined ? String(req.body.description).trim() || null : undefined;
-
-    const [[group]] = await getPool().query(
-      'SELECT id, conversation_id, group_name, description FROM chat_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1',
-      [groupId]
-    );
-    if (!group) return res.status(404).json({ error: 'Group not found.' });
 
     const nextName = groupName !== null ? groupName : group.group_name;
     if (!nextName) return res.status(400).json({ error: 'Group name cannot be empty.' });
@@ -585,7 +912,7 @@ router.patch('/groups/:groupId', requireAuth, requirePasswordChanged, async (req
   }
 });
 
-// ---------- 5D. GROUP PICTURE UPLOAD & SERVE (UPLOAD: ADMIN ONLY) ----------
+// ---------- 5D. GROUP PICTURE UPLOAD & SERVE (CREATOR / GROUP ADMIN / APP ADMIN) ----------
 router.post(
   '/groups/:groupId/avatar',
   requireAuth,
@@ -593,26 +920,24 @@ router.post(
   groupAvatarUpload.single('avatar'),
   async (req, res) => {
     try {
-      if (!isAdminRole(req.user)) {
-        if (req.file?.path) fs.unlink(req.file.path, () => {});
-        return res.status(403).json({ error: 'Only Admin users can change the group picture.' });
-      }
       const groupId = Number(req.params.groupId);
-      const [[group]] = await getPool().query(
-        'SELECT id, conversation_id FROM chat_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1',
-        [groupId]
-      );
-      if (!group) {
+      const access = await getGroupAccess(groupId, req.user);
+      if (!access.group) {
         if (req.file?.path) fs.unlink(req.file.path, () => {});
         return res.status(404).json({ error: 'Group not found.' });
       }
+      if (!access.canManage) {
+        if (req.file?.path) fs.unlink(req.file.path, () => {});
+        return res.status(403).json({ error: 'Only Group Admins can change the group picture.' });
+      }
+      const group = access.group;
       if (!req.file) return res.status(400).json({ error: 'Image file is required.' });
 
       await getPool().query(
         'UPDATE chat_groups SET group_avatar_path = ?, updated_at = NOW(3) WHERE id = ?',
         [req.file.filename, groupId]
       );
-      const url = `/communication/groups/${groupId}/avatar?v=${Date.now()}`;
+      const url = `/api/communication/groups/${groupId}/avatar?v=${Date.now()}`;
       emitToConversation(group.conversation_id, 'comm:group_updated', {
         groupId,
         conversationId: group.conversation_id,
@@ -626,43 +951,70 @@ router.post(
   }
 );
 
-router.get('/groups/:groupId/avatar', requireAuth, requirePasswordChanged, async (req, res) => {
+router.delete('/groups/:groupId/avatar', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
-    const userId = Number(req.user.id);
     const groupId = Number(req.params.groupId);
+    const access = await getGroupAccess(groupId, req.user);
+    if (!access.group) return res.status(404).json({ error: 'Group not found.' });
+    if (!access.canManage) {
+      return res.status(403).json({ error: 'Only Group Admins can remove the group picture.' });
+    }
+    const group = access.group;
+
+    if (group.group_avatar_path) {
+      const oldPath = path.resolve(GROUP_AVATAR_DIR, path.basename(group.group_avatar_path));
+      if (oldPath.startsWith(GROUP_AVATAR_DIR) && fs.existsSync(oldPath)) {
+        fs.unlink(oldPath, () => {});
+      }
+    }
+    await getPool().query(
+      'UPDATE chat_groups SET group_avatar_path = NULL, updated_at = NOW(3) WHERE id = ?',
+      [groupId]
+    );
+    emitToConversation(group.conversation_id, 'comm:group_updated', {
+      groupId,
+      conversationId: group.conversation_id,
+      group_avatar_url: '',
+    });
+    res.json({ ok: true, group_avatar_url: '' });
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Failed to remove group picture.' });
+  }
+});
+
+// Served without Bearer header so HTML <img> tags load cleanly (filename guarded with path.basename)
+router.get('/groups/:groupId/avatar', async (req, res) => {
+  try {
+    const groupId = Number(req.params.groupId);
+    if (!Number.isInteger(groupId) || groupId <= 0) return res.status(400).end();
     const [[group]] = await getPool().query(
-      'SELECT id, conversation_id, group_avatar_path FROM chat_groups WHERE id = ? LIMIT 1',
+      'SELECT id, group_avatar_path FROM chat_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1',
       [groupId]
     );
     if (!group || !group.group_avatar_path) return res.status(404).end();
-    if (!(await assertParticipant(group.conversation_id, userId)) && !isAdminRole(req.user)) {
-      return res.status(403).end();
-    }
     const fullPath = path.resolve(GROUP_AVATAR_DIR, path.basename(group.group_avatar_path));
     if (!fullPath.startsWith(GROUP_AVATAR_DIR) || !fs.existsSync(fullPath)) return res.status(404).end();
+    res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(fullPath);
   } catch {
     res.status(500).end();
   }
 });
 
-// ---------- 5E. ADD GROUP MEMBERS (ADMIN ONLY) ----------
+// ---------- 5E. ADD GROUP MEMBERS (CREATOR / GROUP ADMIN / APP ADMIN) ----------
 router.post('/groups/:groupId/members', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
-    if (!isAdminRole(req.user)) {
-      return res.status(403).json({ error: 'Only Admin users can add group members.' });
-    }
     const groupId = Number(req.params.groupId);
+    const access = await getGroupAccess(groupId, req.user);
+    if (!access.group) return res.status(404).json({ error: 'Group not found.' });
+    if (!access.canManage) {
+      return res.status(403).json({ error: 'Only Group Admins can add group members.' });
+    }
+    const group = access.group;
     const memberIds = Array.isArray(req.body?.member_ids)
       ? [...new Set(req.body.member_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))]
       : [];
     if (memberIds.length === 0) return res.status(400).json({ error: 'Select at least one employee.' });
-
-    const [[group]] = await getPool().query(
-      'SELECT id, conversation_id FROM chat_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1',
-      [groupId]
-    );
-    if (!group) return res.status(404).json({ error: 'Group not found.' });
 
     await withTransaction(async (conn) => {
       for (const mid of memberIds) {
@@ -676,12 +1028,12 @@ router.post('/groups/:groupId/members', requireAuth, requirePasswordChanged, asy
         );
         if (existing) {
           await conn.query(
-            'UPDATE chat_group_members SET left_at = NULL, removed_by = NULL WHERE id = ?',
+            "UPDATE chat_group_members SET left_at = NULL, removed_by = NULL, group_role = 'MEMBER' WHERE id = ?",
             [existing.id]
           );
         } else {
           await conn.query(
-            'INSERT INTO chat_group_members (group_id, user_id) VALUES (?, ?)',
+            "INSERT INTO chat_group_members (group_id, user_id, group_role) VALUES (?, ?, 'MEMBER')",
             [groupId, mid]
           );
         }
@@ -701,21 +1053,23 @@ router.post('/groups/:groupId/members', requireAuth, requirePasswordChanged, asy
   }
 });
 
-// ---------- 5F. REMOVE GROUP MEMBER (ADMIN ONLY — preserves user account & messages) ----------
+// ---------- 5F. REMOVE GROUP MEMBER (CREATOR / GROUP ADMIN — cannot remove Creator!) ----------
 router.delete('/groups/:groupId/members/:memberId', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
-    if (!isAdminRole(req.user)) {
-      return res.status(403).json({ error: 'Only Admin users can remove group members.' });
-    }
     const adminId = Number(req.user.id);
     const groupId = Number(req.params.groupId);
     const memberId = Number(req.params.memberId);
 
-    const [[group]] = await getPool().query(
-      'SELECT id, conversation_id FROM chat_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1',
-      [groupId]
-    );
-    if (!group) return res.status(404).json({ error: 'Group not found.' });
+    const access = await getGroupAccess(groupId, req.user);
+    if (!access.group) return res.status(404).json({ error: 'Group not found.' });
+    if (!access.canManage) {
+      return res.status(403).json({ error: 'Only Group Admins can remove group members.' });
+    }
+    const group = access.group;
+
+    if (memberId === Number(group.owner_user_id)) {
+      return res.status(403).json({ error: 'The original Group Creator cannot be removed from the group.' });
+    }
 
     await withTransaction(async (conn) => {
       await conn.query(
@@ -739,18 +1093,16 @@ router.delete('/groups/:groupId/members/:memberId', requireAuth, requirePassword
   }
 });
 
-// ---------- 5G. DELETE GROUP (ADMIN ONLY — soft deletes group, retains history) ----------
+// ---------- 5G. DELETE GROUP (ORIGINAL GROUP CREATOR ONLY!) ----------
 router.delete('/groups/:groupId', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
-    if (!isAdminRole(req.user)) {
-      return res.status(403).json({ error: 'Only Admin users can delete groups.' });
-    }
     const groupId = Number(req.params.groupId);
-    const [[group]] = await getPool().query(
-      'SELECT id, conversation_id FROM chat_groups WHERE id = ? AND deleted_at IS NULL LIMIT 1',
-      [groupId]
-    );
-    if (!group) return res.status(404).json({ error: 'Group not found.' });
+    const access = await getGroupAccess(groupId, req.user);
+    if (!access.group) return res.status(404).json({ error: 'Group not found.' });
+    if (!access.isCreator) {
+      return res.status(403).json({ error: 'Only the original Group Creator can delete this group.' });
+    }
+    const group = access.group;
 
     const [parts] = await getPool().query(
       'SELECT user_id FROM chat_participants WHERE conversation_id = ?',
@@ -1431,6 +1783,32 @@ export function startScheduledMessageWorker() {
   }, 15000);
 }
 
+function getServerNowInTz(timezone = 'Asia/Kolkata') {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', second: '2-digit',
+      hour12: false,
+    }).formatToParts(new Date());
+    const g = (t) => parts.find((p) => p.type === t)?.value || '00';
+    const hh = g('hour') === '24' ? '00' : g('hour');
+    return {
+      dateStr: `${g('year')}-${g('month')}-${g('day')}`,
+      timeStr: `${hh}:${g('minute')}:${g('second')}`,
+      nowMs: Date.now(),
+    };
+  } catch {
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return {
+      dateStr: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+      timeStr: `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`,
+      nowMs: d.getTime(),
+    };
+  }
+}
+
 // ---------- 11. SCHEDULED MEETINGS ----------
 router.get('/meetings', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
@@ -1440,11 +1818,54 @@ router.get('/meetings', requireAuth, requirePasswordChanged, async (req, res) =>
        FROM chat_meetings m
        INNER JOIN users u ON u.Id = m.organizer_id
        LEFT JOIN chat_meeting_participants p ON p.meeting_id = m.id
-       WHERE m.organizer_id = ? OR p.user_id = ?
-       ORDER BY m.meeting_date ASC, m.start_time ASC`,
+       WHERE (m.organizer_id = ? OR p.user_id = ?)
+       ORDER BY m.meeting_date DESC, m.start_time DESC`,
       [userId, userId]
     );
-    res.json({ meetings: rows });
+    const meetingIds = rows.map((r) => Number(r.id));
+    const partsByMeeting = new Map();
+    const namesByMeeting = new Map();
+    if (meetingIds.length > 0) {
+      const [partRows] = await getPool().query(
+        `SELECT mp.meeting_id, mp.user_id, u.EmployeeName AS employee_name
+         FROM chat_meeting_participants mp
+         INNER JOIN users u ON u.Id = mp.user_id
+         WHERE mp.meeting_id IN (?)`,
+        [meetingIds]
+      );
+      for (const pr of partRows) {
+        const mid = Number(pr.meeting_id);
+        if (!partsByMeeting.has(mid)) partsByMeeting.set(mid, []);
+        if (!namesByMeeting.has(mid)) namesByMeeting.set(mid, []);
+        partsByMeeting.get(mid).push(Number(pr.user_id));
+        namesByMeeting.get(mid).push(pr.employee_name);
+      }
+    }
+    const serverClock = getServerNowInTz('Asia/Kolkata');
+    const formatted = rows.map((r) => ({
+      ...r,
+      meeting_date: r.meeting_date instanceof Date
+        ? `${r.meeting_date.getFullYear()}-${String(r.meeting_date.getMonth() + 1).padStart(2, '0')}-${String(r.meeting_date.getDate()).padStart(2, '0')}`
+        : String(r.meeting_date || '').slice(0, 10),
+      end_time: r.end_time || null,
+      participant_ids: partsByMeeting.get(Number(r.id)) || [],
+      participant_names: namesByMeeting.get(Number(r.id)) || [],
+      can_manage: Number(r.organizer_id) === userId,
+    }));
+
+    const upcoming = formatted
+      .filter((r) => r.status === 'SCHEDULED' || r.status === 'ACTIVE')
+      .sort((a, b) => `${a.meeting_date} ${a.start_time}`.localeCompare(`${b.meeting_date} ${b.start_time}`));
+    const history = formatted
+      .filter((r) => r.status === 'COMPLETED' || r.status === 'CANCELLED');
+
+    res.json({
+      server_date: serverClock.dateStr,
+      server_time: serverClock.timeStr,
+      server_now_ms: serverClock.nowMs,
+      meetings: upcoming,
+      meeting_history: history,
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1454,8 +1875,12 @@ router.post('/meetings', requireAuth, requirePasswordChanged, async (req, res) =
   try {
     const userId = Number(req.user.id);
     const { title, description, meeting_date, start_time, end_time, meeting_type, participant_ids = [], conversation_id } = req.body || {};
-    if (!title || !meeting_date || !start_time || !end_time) {
-      return res.status(400).json({ error: 'Title, date, start time, and end time are required.' });
+    if (!title || !meeting_date || !start_time) {
+      return res.status(400).json({ error: 'Title, date, and start time are required.' });
+    }
+    const cleanEnd = end_time && String(end_time).trim() ? String(end_time).trim() : null;
+    if (cleanEnd && String(cleanEnd).slice(0, 5) <= String(start_time).slice(0, 5)) {
+      return res.status(400).json({ error: 'End time must be after start time.' });
     }
     const ids = [...new Set([...participant_ids.map(Number).filter(Boolean), userId])];
     const [ins] = await getPool().query(
@@ -1466,12 +1891,13 @@ router.post('/meetings', requireAuth, requirePasswordChanged, async (req, res) =
         description ? String(description).trim() : null,
         meeting_date,
         start_time,
-        end_time,
+        cleanEnd,
         meeting_type === 'VIDEO' ? 'VIDEO' : 'AUDIO',
         userId,
         conversation_id ? Number(conversation_id) : null,
       ]
     );
+    const creatorName = req.user.full_name || req.user.employee_name || 'Organizer';
     for (const pid of ids) {
       await getPool().query(
         'INSERT IGNORE INTO chat_meeting_participants (meeting_id, user_id) VALUES (?, ?)',
@@ -1479,6 +1905,14 @@ router.post('/meetings', requireAuth, requirePasswordChanged, async (req, res) =
       );
       if (pid !== userId) {
         emitToUser(pid, 'comm:meeting_invited', { meetingId: ins.insertId, title });
+        emitToUser(pid, 'comm:notification', {
+          id: `mtg-new-${ins.insertId}-${pid}`,
+          kind: 'call',
+          title: `New Meeting: ${String(title).trim()}`,
+          body: `By ${creatorName} · ${meeting_date} at ${String(start_time).slice(0, 5)} · ${ids.length} participants`,
+          meetingId: ins.insertId,
+          conversationId: conversation_id ? Number(conversation_id) : null,
+        });
       }
     }
     res.status(201).json({ id: ins.insertId });
@@ -1489,21 +1923,278 @@ router.post('/meetings', requireAuth, requirePasswordChanged, async (req, res) =
 
 router.patch('/meetings/:id', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
-    const status = String(req.body?.status || '').toUpperCase();
-    if (!['SCHEDULED', 'ACTIVE', 'COMPLETED', 'CANCELLED'].includes(status)) {
+    const userId = Number(req.user.id);
+    const meetingId = Number(req.params.id);
+    const [[existing]] = await getPool().query(
+      'SELECT * FROM chat_meetings WHERE id = ? LIMIT 1',
+      [meetingId]
+    );
+    if (!existing) return res.status(404).json({ error: 'Meeting not found.' });
+    if (Number(existing.organizer_id) !== userId) {
+      return res.status(403).json({ error: 'Only the original meeting creator can edit this meeting.' });
+    }
+
+    const { title, description, meeting_date, start_time, end_time, meeting_type, participant_ids, status } = req.body || {};
+    const nextTitle = title !== undefined ? String(title).trim() : existing.title;
+    const nextDesc = description !== undefined ? (String(description).trim() || null) : existing.description;
+    const nextDate = meeting_date || existing.meeting_date;
+    const nextStart = start_time || existing.start_time;
+    const nextEnd = end_time !== undefined ? (String(end_time || '').trim() || null) : existing.end_time;
+    const nextType = meeting_type ? (meeting_type === 'VIDEO' ? 'VIDEO' : 'AUDIO') : existing.meeting_type;
+    const nextStatus = status ? String(status).toUpperCase() : existing.status;
+
+    if (!nextTitle) return res.status(400).json({ error: 'Meeting title cannot be empty.' });
+    if (!['SCHEDULED', 'ACTIVE', 'COMPLETED', 'CANCELLED'].includes(nextStatus)) {
       return res.status(400).json({ error: 'Invalid meeting status.' });
     }
-    await getPool().query('UPDATE chat_meetings SET status = ? WHERE id = ?', [
-      status,
-      Number(req.params.id),
-    ]);
+    if (nextEnd && String(nextEnd).slice(0, 5) <= String(nextStart).slice(0, 5)) {
+      return res.status(400).json({ error: 'End time must be after start time.' });
+    }
+
+    await getPool().query(
+      `UPDATE chat_meetings
+       SET title = ?, description = ?, meeting_date = ?, start_time = ?, end_time = ?, meeting_type = ?, status = ?
+       WHERE id = ?`,
+      [nextTitle, nextDesc, nextDate, nextStart, nextEnd, nextType, nextStatus, meetingId]
+    );
+
+    const [oldParts] = await getPool().query(
+      'SELECT user_id FROM chat_meeting_participants WHERE meeting_id = ?',
+      [meetingId]
+    );
+    const oldSet = new Set(oldParts.map((p) => Number(p.user_id)));
+    const addedIds = [];
+    const removedIds = [];
+    const keptIds = new Set(oldSet);
+
+    if (Array.isArray(participant_ids)) {
+      const nextIds = [...new Set([...participant_ids.map(Number).filter(Boolean), Number(existing.organizer_id)])];
+      const nextSet = new Set(nextIds);
+      for (const id of nextIds) {
+        if (!oldSet.has(id)) addedIds.push(id);
+      }
+      for (const id of oldSet) {
+        if (!nextSet.has(id) && id !== Number(existing.organizer_id)) {
+          removedIds.push(id);
+          keptIds.delete(id);
+        }
+      }
+      await getPool().query('DELETE FROM chat_meeting_participants WHERE meeting_id = ?', [meetingId]);
+      for (const pid of nextIds) {
+        await getPool().query(
+          'INSERT IGNORE INTO chat_meeting_participants (meeting_id, user_id) VALUES (?, ?)',
+          [meetingId, pid]
+        );
+      }
+    }
+
+    // Notify added members
+    for (const pid of addedIds) {
+      emitToUser(pid, 'comm:meeting_invited', { meetingId, title: nextTitle, added: true });
+      emitToUser(pid, 'comm:notification', {
+        id: `mtg-add-${meetingId}-${pid}-${Date.now()}`,
+        kind: 'call',
+        title: `Added to Meeting: ${nextTitle}`,
+        body: `${String(nextDate).slice(0, 10)} · ${String(nextStart).slice(0, 5)}–${String(nextEnd).slice(0, 5)}`,
+        conversationId: existing.conversation_id || null,
+      });
+    }
+    // Notify removed members (they lose access immediately)
+    for (const pid of removedIds) {
+      emitToUser(pid, 'comm:meeting_invited', { meetingId, title: nextTitle, removed: true });
+      emitToUser(pid, 'comm:notification', {
+        id: `mtg-rem-${meetingId}-${pid}-${Date.now()}`,
+        kind: 'call',
+        title: `Removed from Meeting: ${nextTitle}`,
+        body: 'You were removed from this scheduled meeting.',
+        conversationId: null,
+      });
+    }
+    // Notify remaining existing members about updates
+    for (const pid of keptIds) {
+      emitToUser(pid, 'comm:meeting_invited', { meetingId, title: nextTitle, updated: true });
+      if (pid !== userId) {
+        emitToUser(pid, 'comm:notification', {
+          id: `mtg-upd-${meetingId}-${pid}-${Date.now()}`,
+          kind: 'call',
+          title: nextStatus === 'CANCELLED' ? `Meeting Cancelled: ${nextTitle}` : `Meeting Updated: ${nextTitle}`,
+          body: `${String(nextDate).slice(0, 10)} · ${String(nextStart).slice(0, 5)}–${String(nextEnd).slice(0, 5)}`,
+          conversationId: existing.conversation_id || null,
+        });
+      }
+    }
+    res.json({ ok: true, id: meetingId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/meetings/:id', requireAuth, requirePasswordChanged, async (req, res) => {
+  try {
+    const userId = Number(req.user.id);
+    const meetingId = Number(req.params.id);
+    const [[existing]] = await getPool().query(
+      'SELECT * FROM chat_meetings WHERE id = ? LIMIT 1',
+      [meetingId]
+    );
+    if (!existing) return res.status(404).json({ error: 'Meeting not found.' });
+    if (Number(existing.organizer_id) !== userId) {
+      return res.status(403).json({ error: 'Only the original meeting creator can delete/cancel this meeting.' });
+    }
+
+    await getPool().query("UPDATE chat_meetings SET status = 'CANCELLED' WHERE id = ?", [meetingId]);
+
+    const [parts] = await getPool().query(
+      'SELECT user_id FROM chat_meeting_participants WHERE meeting_id = ?',
+      [meetingId]
+    );
+    for (const p of parts) {
+      const pid = Number(p.user_id);
+      emitToUser(pid, 'comm:meeting_invited', { meetingId, title: existing.title, cancelled: true });
+      if (pid !== userId) {
+        emitToUser(pid, 'comm:notification', {
+          id: `mtg-del-${meetingId}-${Date.now()}`,
+          kind: 'call',
+          title: `Meeting Cancelled: ${existing.title}`,
+          body: `${String(existing.meeting_date).slice(0, 10)} · ${String(existing.start_time).slice(0, 5)}`,
+          conversationId: existing.conversation_id || null,
+        });
+      }
+    }
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// ---------- 12. CALL HISTORY & STATUS ----------
+// Start scheduled meeting call (STRICT CREATOR-ONLY + SERVER-TIME WINDOW VALIDATED)
+router.post('/meetings/:id/start', requireAuth, requirePasswordChanged, async (req, res) => {
+  try {
+    const userId = Number(req.user.id);
+    const meetingId = Number(req.params.id);
+    const [[meeting]] = await getPool().query(
+      'SELECT * FROM chat_meetings WHERE id = ? LIMIT 1',
+      [meetingId]
+    );
+    if (!meeting) return res.status(404).json({ error: 'Meeting not found.' });
+    if (meeting.status === 'CANCELLED' || meeting.status === 'COMPLETED') {
+      return res.status(400).json({ error: `Cannot start a ${meeting.status.toLowerCase()} meeting.` });
+    }
+    if (Number(meeting.organizer_id) !== userId) {
+      return res.status(403).json({ error: 'Only the original meeting creator can start this meeting.' });
+    }
+
+    const nowClock = getServerNowInTz('Asia/Kolkata');
+    const meetingDateStr = meeting.meeting_date instanceof Date
+      ? `${meeting.meeting_date.getFullYear()}-${String(meeting.meeting_date.getMonth() + 1).padStart(2, '0')}-${String(meeting.meeting_date.getDate()).padStart(2, '0')}`
+      : String(meeting.meeting_date || '').slice(0, 10);
+    const startStr = String(meeting.start_time || '00:00:00').slice(0, 8);
+    const endStr = meeting.end_time ? String(meeting.end_time).slice(0, 8) : null;
+
+    const nowKey = `${nowClock.dateStr} ${nowClock.timeStr}`;
+    const startKey = `${meetingDateStr} ${startStr}`;
+    const endKey = endStr ? `${meetingDateStr} ${endStr}` : null;
+
+    if (nowKey < startKey) {
+      return res.status(400).json({
+        error: `Meeting Not Started Yet. Scheduled start: ${meetingDateStr} ${startStr.slice(0, 5)}.`,
+      });
+    }
+    if (endKey && nowKey >= endKey && meeting.status !== 'ACTIVE') {
+      return res.status(400).json({ error: 'Meeting Ended. Cannot start a new session.' });
+    }
+
+    const isAlreadyActive = meeting.status === 'ACTIVE';
+    if (!isAlreadyActive) {
+      await getPool().query(
+        "UPDATE chat_meetings SET status = 'ACTIVE', actual_started_at = COALESCE(actual_started_at, NOW()) WHERE id = ?",
+        [meetingId]
+      );
+    }
+
+    // Fetch latest participants strictly from MySQL & notify EVERY invited participant (excluding creator!)
+    const [parts] = await getPool().query(
+      'SELECT user_id FROM chat_meeting_participants WHERE meeting_id = ?',
+      [meetingId]
+    );
+    const participantIds = [...new Set(parts.map((p) => Number(p.user_id)))].filter((id) => id !== userId);
+    const creatorName = req.user.full_name || req.user.employee_name || 'Organizer';
+
+    if (!isAlreadyActive) {
+      const callType = meeting.meeting_type === 'AUDIO' ? 'AUDIO' : 'VIDEO';
+      for (const pid of participantIds) {
+        emitToUser(pid, 'comm:meeting_invited', { meetingId, title: meeting.title, started: true });
+        // Send actual incoming meeting call ringtone + Accept/Decline overlay!
+        emitToUser(pid, 'call:incoming', {
+          callId: `mtg-${meetingId}-${Date.now()}`,
+          meetingId,
+          isGroup: true,
+          groupName: meeting.title,
+          callType,
+          conversationId: meeting.conversation_id || null,
+          fromUser: {
+            id: userId,
+            employee_name: creatorName,
+            ps_number: req.user.ps_number || '',
+            designation: req.user.designation || '',
+            profile_image_url: req.user.profile_image_url || '',
+          },
+        });
+        emitToUser(pid, 'comm:notification', {
+          id: `mtg-start-${meetingId}-${pid}`,
+          kind: 'call',
+          title: `Meeting Started: ${meeting.title}`,
+          body: `${creatorName} started the meeting. Click to join.`,
+          conversationId: meeting.conversation_id || null,
+          meetingId,
+        });
+      }
+    }
+
+    res.json({
+      ok: true,
+      meetingId,
+      conversation_id: meeting.conversation_id || null,
+      meeting_type: meeting.meeting_type || 'VIDEO',
+      title: meeting.title,
+      participant_ids: participantIds,
+      alreadyActive: isAlreadyActive,
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// End scheduled meeting for everyone (moves to Meeting History, preserves ID & actual duration)
+router.post('/meetings/:id/end', requireAuth, requirePasswordChanged, async (req, res) => {
+  try {
+    const userId = Number(req.user.id);
+    const meetingId = Number(req.params.id);
+    const [[meeting]] = await getPool().query('SELECT * FROM chat_meetings WHERE id = ? LIMIT 1', [meetingId]);
+    if (!meeting) return res.status(404).json({ error: 'Meeting not found.' });
+    if (Number(meeting.organizer_id) !== userId) {
+      return res.status(403).json({ error: 'Only the original meeting creator can end this meeting for everyone.' });
+    }
+    const startedAt = meeting.actual_started_at ? new Date(meeting.actual_started_at) : null;
+    const durationSec = startedAt && !Number.isNaN(startedAt.getTime())
+      ? Math.max(0, Math.round((Date.now() - startedAt.getTime()) / 1000))
+      : null;
+
+    await getPool().query(
+      "UPDATE chat_meetings SET status = 'COMPLETED', actual_ended_at = NOW(), duration_seconds = COALESCE(?, duration_seconds) WHERE id = ?",
+      [durationSec, meetingId]
+    );
+    const [parts] = await getPool().query('SELECT user_id FROM chat_meeting_participants WHERE meeting_id = ?', [meetingId]);
+    for (const p of parts) {
+      emitToUser(Number(p.user_id), 'comm:meeting_invited', { meetingId, title: meeting.title, ended: true });
+    }
+    res.json({ ok: true, status: 'COMPLETED', duration_seconds: durationSec });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ---------- 12. CALL HISTORY & STATUS (USER-SPECIFIC HIDE/DELETE) ----------
 router.get('/calls', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
     const userId = Number(req.user.id);
@@ -1517,11 +2208,48 @@ router.get('/calls', requireAuth, requirePasswordChanged, async (req, res) => {
        INNER JOIN chat_conversations c ON c.id = cc.conversation_id
        INNER JOIN users iu ON iu.Id = cc.initiator_user_id
        LEFT JOIN chat_groups g ON g.conversation_id = cc.conversation_id
+       LEFT JOIN chat_call_hides ch ON ch.call_id = cc.id AND ch.user_id = ?
+       WHERE ch.id IS NULL
        ORDER BY cc.id DESC
        LIMIT 100`,
-      [userId]
+      [userId, userId]
     );
     res.json({ calls: rows });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// User-specific delete single call history entry (NEVER deletes shared call record!)
+router.delete('/calls/:id', requireAuth, requirePasswordChanged, async (req, res) => {
+  try {
+    const userId = Number(req.user.id);
+    const callId = Number(req.params.id);
+    if (!Number.isInteger(callId) || callId <= 0) {
+      return res.status(400).json({ error: 'Invalid call ID.' });
+    }
+    await getPool().query(
+      'INSERT IGNORE INTO chat_call_hides (user_id, call_id) VALUES (?, ?)',
+      [userId, callId]
+    );
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// User-specific Clear All Call History (NEVER deletes other users' call history!)
+router.delete('/calls', requireAuth, requirePasswordChanged, async (req, res) => {
+  try {
+    const userId = Number(req.user.id);
+    await getPool().query(
+      `INSERT IGNORE INTO chat_call_hides (user_id, call_id)
+       SELECT ?, cc.id
+       FROM chat_calls cc
+       INNER JOIN chat_participants cp ON cp.conversation_id = cc.conversation_id AND cp.user_id = ?`,
+      [userId, userId]
+    );
+    res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

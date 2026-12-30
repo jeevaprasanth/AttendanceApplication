@@ -4,6 +4,7 @@ import { apiRequest } from '../../utils/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import StatusBadge from '../../components/common/StatusBadge.jsx';
 import PaginationBar from '../../components/common/PaginationBar.jsx';
+import MyDprHistoryTab from '../../components/user/MyDprHistoryTab.jsx';
 import EmptyState from '../../components/common/EmptyState.jsx';
 import UserContractorReportsView from '../../components/reports/UserContractorReportsView.jsx';
 import MyRegularizationPanel from '../../components/attendance/MyRegularizationPanel.jsx';
@@ -28,7 +29,7 @@ export default function UserHistoryPage({ navContext }) {
   const todayStr = useMemo(() => getTodayIsoStr(), []);
   const [records, setRecords] = useState([]);
   const [calendarDays, setCalendarDays] = useState([]);
-  const [view, setView] = useState('daily');
+  const [view, setView] = useState('dpr');
   const [monthFilter, setMonthFilter] = useState(defaultMonth);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [page, setPage] = useState(1);
@@ -47,7 +48,9 @@ export default function UserHistoryPage({ navContext }) {
   }, [monthFilter, defaultMonth]);
 
   useSearchDeepLink(navContext, (ctx) => {
-    if (ctx.view) setView(ctx.view);
+    if (ctx.view) {
+      setView(ctx.view === 'daily' ? 'dpr' : ctx.view);
+    }
     if (ctx.month) setMonthFilter(ctx.month);
     if (ctx.statusFilter) setStatusFilter(ctx.statusFilter);
     setPage(1);
@@ -172,14 +175,14 @@ export default function UserHistoryPage({ navContext }) {
         <div className="grid grid-cols-2 sm:inline-flex rounded-[12px] border border-[#E2E8F0] dark:border-[#304363] bg-white dark:bg-[#162238] p-1 w-full sm:w-auto shadow-xs gap-1">
           <button
             type="button"
-            onClick={() => setView('daily')}
+            onClick={() => setView('dpr')}
             className={`px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-[8px] transition-all cursor-pointer ${
-              view === 'daily'
+              view === 'dpr'
                 ? 'bg-[#2563EB] text-white shadow-xs'
                 : 'text-[#64748B] dark:text-[#A8B6CC] hover:text-[#0F172A] dark:hover:text-white'
             }`}
           >
-            Daily Records
+            My DPR History
           </button>
           <button
             type="button"
@@ -191,17 +194,6 @@ export default function UserHistoryPage({ navContext }) {
             }`}
           >
             My Regularization
-          </button>
-          <button
-            type="button"
-            onClick={() => setView('monthly')}
-            className={`px-3 sm:px-4 py-1.5 text-xs font-semibold rounded-[8px] transition-all cursor-pointer ${
-              view === 'monthly'
-                ? 'bg-[#2563EB] text-white shadow-xs'
-                : 'text-[#64748B] dark:text-[#A8B6CC] hover:text-[#0F172A] dark:hover:text-white'
-            }`}
-          >
-            Monthly Summary
           </button>
           <button
             type="button"
@@ -217,7 +209,9 @@ export default function UserHistoryPage({ navContext }) {
         </div>
       </div>
 
-      {view === 'reports' ? (
+      {view === 'dpr' ? (
+        <MyDprHistoryTab />
+      ) : view === 'reports' ? (
         <UserContractorReportsView embedded />
       ) : view === 'regularization' ? (
         <MyRegularizationPanel onSubmitted={loadMpDates} />

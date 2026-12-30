@@ -36,12 +36,16 @@ import {
   Forward,
   Info,
   ClipboardList,
+  Languages,
+  Loader2,
+  Settings,
 } from 'lucide-react';
 import { apiRequest, getToken, getApiBase } from '../utils/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useConfirm } from '../context/ConfirmContext.jsx';
 import { useCommunication } from '../context/CommunicationContext.jsx';
+import { useSettings } from '../context/SettingsContext.jsx';
 import UserAvatar from '../components/common/UserAvatar.jsx';
 import TasksPanel from '../components/communication/TasksPanel.jsx';
 import EmployeeProfilePanel from '../components/communication/EmployeeProfilePanel.jsx';
@@ -49,6 +53,26 @@ import GroupInfoPanel from '../components/communication/GroupInfoPanel.jsx';
 
 const MAX_BYTES = 100 * 1024 * 1024;
 const REACTION_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '👏'];
+const CHAT_TRANSLATE_LANGUAGES = [
+  { code: 'en', name: 'English', nativeName: 'English' },
+  { code: 'ta', name: 'Tamil', nativeName: 'தமிழ்' },
+  { code: 'hi', name: 'Hindi', nativeName: 'हिन्दी' },
+  { code: 'te', name: 'Telugu', nativeName: 'తెలుగు' },
+  { code: 'ml', name: 'Malayalam', nativeName: 'മലയാളം' },
+  { code: 'kn', name: 'Kannada', nativeName: 'ಕನ್ನಡ' },
+  { code: 'mr', name: 'Marathi', nativeName: 'मराठी' },
+  { code: 'gu', name: 'Gujarati', nativeName: 'ગુજરાતી' },
+  { code: 'bn', name: 'Bengali', nativeName: 'বাংলা' },
+  { code: 'pa', name: 'Punjabi', nativeName: 'ਪੰਜਾਬੀ' },
+  { code: 'ur', name: 'Urdu', nativeName: 'اردو' },
+  { code: 'ar', name: 'Arabic', nativeName: 'العربية' },
+  { code: 'fr', name: 'French', nativeName: 'Français' },
+  { code: 'de', name: 'German', nativeName: 'Deutsch' },
+  { code: 'es', name: 'Spanish', nativeName: 'Español' },
+  { code: 'ja', name: 'Japanese', nativeName: '日本語' },
+  { code: 'ko', name: 'Korean', nativeName: '한국어' },
+  { code: 'zh-CN', name: 'Chinese', nativeName: '中文' },
+];
 const COMPOSER_EMOJIS = [
   '😀', '😁', '😂', '🤣', '😊', '😍', '🥰', '😎', '🤩', '🥳',
   '🙂', '😉', '😇', '🤔', '🤨', '😐', '😑', '🙄', '😮', '😯',
@@ -139,9 +163,26 @@ export default function CommunicationPage() {
   const { showToast } = useToast();
   const { confirm } = useConfirm();
   const comm = useCommunication();
+  const { t } = useSettings();
   const myId = Number(user?.id);
   const [groupPanelOpen, setGroupPanelOpen] = useState(false);
   const [profileFromGroup, setProfileFromGroup] = useState(false);
+
+  // Independent Chat Translation state (completely separate from Application Language!)
+  const [translateTargetLang, setTranslateTargetLang] = useState(() => {
+    try {
+      return localStorage.getItem(`attendflow_chat_translate_lang_${user?.id || 'default'}`) || 'ta';
+    } catch {
+      return 'ta';
+    }
+  });
+  const [translateMenuOpen, setTranslateMenuOpen] = useState(false);
+  const [translateSubmenuOpen, setTranslateSubmenuOpen] = useState(false);
+  const [translateSearch, setTranslateSearch] = useState('');
+  const [msgTranslations, setMsgTranslations] = useState({}); // { [msgId]: { translatedText, detectedLang, targetLang, showTranslated, loading } }
+  const [draftTranslation, setDraftTranslation] = useState(null); // { translatedText, targetLang, loading }
+  const translateMenuRef = useRef(null);
+  const translateSubmenuTimerRef = useRef(null);
 
   const [activeTab, setActiveTab] = useState('chats');
   const [conversations, setConversations] = useState([]);
@@ -152,6 +193,33 @@ export default function CommunicationPage() {
   const [callsHistory, setCallsHistory] = useState([]);
   const [scheduledMsgs, setScheduledMsgs] = useState([]);
   const [meetings, setMeetings] = useState([]);
+  const [meetingHistory, setMeetingHistory] = useState([]);
+  const [editMeeting, setEditMeeting] = useState(null);
+  const [savingMeeting, setSavingMeeting] = useState(false);
+  const [editMemberSearch, setEditMemberSearch] = useState('');
+  const [serverNowClock, setServerNowClock] = useState({ dateStr: '', timeStr: '', fetchedAt: 0 });
+  const [meetingTick, setMeetingTick] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => setMeetingTick((t) => t + 1), 10000);
+    return () => clearInterval(id);
+  }, []);
+
+  const getEffectiveNowKey = () => {
+    void meetingTick;
+    if (serverNowClock.dateStr && serverNowClock.timeStr && serverNowClock.fetchedAt) {
+      const [y, m, d] = serverNowClock.dateStr.split('-').map(Number);
+      const [hh, mm, ss] = serverNowClock.timeStr.split(':').map(Number);
+      const base = new Date(y, m - 1, d, hh, mm, ss).getTime();
+      const elapsed = Math.max(0, Date.now() - serverNowClock.fetchedAt);
+      const cur = new Date(base + elapsed);
+      const p = (n) => String(n).padStart(2, '0');
+      return `${cur.getFullYear()}-${p(cur.getMonth() + 1)}-${p(cur.getDate())} ${p(cur.getHours())}:${p(cur.getMinutes())}:${p(cur.getSeconds())}`;
+    }
+    const cur = new Date();
+    const p = (n) => String(n).padStart(2, '0');
+    return `${cur.getFullYear()}-${p(cur.getMonth() + 1)}-${p(cur.getDate())} ${p(cur.getHours())}:${p(cur.getMinutes())}:${p(cur.getSeconds())}`;
+  };
 
   const [selectedConvId, setSelectedConvId] = useState(null);
   const [transientConv, setTransientConv] = useState(null);
@@ -179,9 +247,11 @@ export default function CommunicationPage() {
 
   // Composer emoji picker, drag-drop indicator & Tasks panel
   const [composerEmojiOpen, setComposerEmojiOpen] = useState(false);
+  const [chatSettingsOpen, setChatSettingsOpen] = useState(false);
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const [tasksPanelOpen, setTasksPanelOpen] = useState(false);
   const [tasksPanelMode, setTasksPanelMode] = useState('all'); // 'all' | 'conversation'
+  const chatSettingsRef = useRef(null);
 
   // Forward & Message Info modals
   const [forwardMsg, setForwardMsg] = useState(null);
@@ -202,7 +272,7 @@ export default function CommunicationPage() {
     title: '',
     meeting_date: new Date().toISOString().slice(0, 10),
     start_time: '10:00',
-    end_time: '10:30',
+    end_time: '',
     meeting_type: 'AUDIO',
     description: '',
     participant_ids: [],
@@ -218,6 +288,31 @@ export default function CommunicationPage() {
   const composerInputRef = useRef(null);
   const composerEmojiRef = useRef(null);
   const dragCounterRef = useRef(0);
+
+  // Close sidebar three-dot menu & chat settings menu on outside click / Escape
+  useEffect(() => {
+    if (!openMenuConvId && !chatSettingsOpen) return undefined;
+    const onDown = (e) => {
+      if (openMenuConvId && !e.target.closest?.('[data-conv-menu-container]')) {
+        setOpenMenuConvId(null);
+      }
+      if (chatSettingsOpen && chatSettingsRef.current && !chatSettingsRef.current.contains(e.target)) {
+        setChatSettingsOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        setOpenMenuConvId(null);
+        setChatSettingsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [openMenuConvId, chatSettingsOpen]);
 
   // Close composer emoji picker on outside click
   useEffect(() => {
@@ -293,6 +388,14 @@ export default function CommunicationPage() {
       ]);
       setScheduledMsgs(sRes.scheduled || []);
       setMeetings(mRes.meetings || []);
+      setMeetingHistory(mRes.meeting_history || []);
+      if (mRes?.server_date && mRes?.server_time) {
+        setServerNowClock({
+          dateStr: mRes.server_date,
+          timeStr: mRes.server_time,
+          fetchedAt: Date.now(),
+        });
+      }
     } catch {
       // ignore
     }
@@ -524,8 +627,10 @@ export default function CommunicationPage() {
       }
       await loadConversations();
       comm?.refreshUnreadCount?.();
+      return true;
     } catch (err) {
       showToast(err.message || 'Failed to update chat preference.', 'error');
+      return false;
     }
   };
 
@@ -763,6 +868,96 @@ export default function CommunicationPage() {
     }
   };
 
+  // Close translate language dropdown on outside click
+  useEffect(() => {
+    if (!translateMenuOpen) return undefined;
+    const onDown = (e) => {
+      if (translateMenuRef.current && !translateMenuRef.current.contains(e.target)) {
+        setTranslateMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [translateMenuOpen]);
+
+  const handleSelectTranslateLang = (code) => {
+    setTranslateTargetLang(code);
+    setTranslateMenuOpen(false);
+    setTranslateSearch('');
+    try {
+      localStorage.setItem(`attendflow_chat_translate_lang_${myId || 'default'}`, code);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
+
+  const getTranslateLangMeta = (code) =>
+    CHAT_TRANSLATE_LANGUAGES.find((l) => l.code === code) || CHAT_TRANSLATE_LANGUAGES[0];
+
+  const handleTranslateMessage = async (msg, targetLangOverride) => {
+    if (!msg?.id || !msg?.message_text?.trim()) return;
+    const langCode = targetLangOverride || translateTargetLang;
+    const existing = msgTranslations[msg.id];
+    if (existing?.loading) return;
+    if (targetLangOverride) {
+      handleSelectTranslateLang(targetLangOverride);
+    }
+    // Toggle back to translation immediately if already translated in the SAME target language
+    if (existing && existing.targetLang === langCode && existing.translatedText) {
+      setMsgTranslations((prev) => ({
+        ...prev,
+        [msg.id]: { ...prev[msg.id], showTranslated: !prev[msg.id].showTranslated },
+      }));
+      return;
+    }
+    setMsgTranslations((prev) => ({
+      ...prev,
+      [msg.id]: { ...(prev[msg.id] || {}), loading: true, targetLang: langCode },
+    }));
+    try {
+      const res = await apiRequest('/communication/translate', {
+        method: 'POST',
+        body: { text: msg.message_text, target_lang: langCode },
+      });
+      setMsgTranslations((prev) => ({
+        ...prev,
+        [msg.id]: {
+          translatedText: res.translated_text,
+          detectedLang: res.detected_source_lang,
+          targetLang: langCode,
+          showTranslated: true,
+          loading: false,
+        },
+      }));
+    } catch (err) {
+      setMsgTranslations((prev) => {
+        const next = { ...prev };
+        delete next[msg.id];
+        return next;
+      });
+      showToast(err?.message || 'Unable to translate message.', 'error');
+    }
+  };
+
+  const handleTranslateDraft = async () => {
+    if (!draftText.trim() || draftTranslation?.loading) return;
+    setDraftTranslation({ translatedText: '', targetLang: translateTargetLang, loading: true });
+    try {
+      const res = await apiRequest('/communication/translate', {
+        method: 'POST',
+        body: { text: draftText.trim(), target_lang: translateTargetLang },
+      });
+      setDraftTranslation({
+        translatedText: res.translated_text,
+        targetLang: translateTargetLang,
+        loading: false,
+      });
+    } catch (err) {
+      setDraftTranslation(null);
+      showToast(err?.message || 'Unable to translate draft.', 'error');
+    }
+  };
+
   const handleReact = async (msgId, emoji) => {
     setReactPickerMsg(null);
     setCtxMenu(null);
@@ -889,27 +1084,50 @@ export default function CommunicationPage() {
     }
   };
 
-  const handleApplyBackground = async (cssOrDataUrl) => {
-    if (bgScope === 'current' && selectedConvId) {
-      await updatePref(selectedConvId, { bg_value: cssOrDataUrl || '' });
-    } else {
-      await apiRequest('/communication/settings/background', {
-        method: 'PATCH',
-        body: { global_bg_value: cssOrDataUrl || null },
-      });
-      setGlobalBg(cssOrDataUrl || null);
+  const handleApplyBackground = async (cssOrUrl) => {
+    try {
+      if (bgScope === 'current' && selectedConvId) {
+        const ok = await updatePref(selectedConvId, { bg_value: cssOrUrl || '' });
+        if (!ok) return;
+      } else {
+        await apiRequest('/communication/settings/background', {
+          method: 'PATCH',
+          body: { global_bg_value: cssOrUrl || null },
+        });
+        setGlobalBg(cssOrUrl || null);
+      }
+      setBgModalOpen(false);
+      showToast('Chat background updated.', 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to update chat background.', 'error');
     }
-    setBgModalOpen(false);
-    showToast('Chat background updated.', 'success');
   };
 
-  const handleCustomBgFile = (e) => {
+  const handleCustomBgFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file || file.size > 3 * 1024 * 1024) return;
-    const reader = new FileReader();
-    reader.onload = () => handleApplyBackground(`url(${reader.result}) center/cover no-repeat`);
-    reader.readAsDataURL(file);
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Background image must be 5 MB or smaller.', 'error');
+      return;
+    }
+    try {
+      const fd = new FormData();
+      fd.append('background', file);
+      const token = getToken();
+      const resp = await fetch(`${getApiBase()}/communication/settings/background/upload`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: fd,
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data?.url) {
+        throw new Error(data?.error || 'Failed to upload background image.');
+      }
+      await handleApplyBackground(`url(${getApiBase()}${data.url}) center/cover no-repeat`);
+    } catch (err) {
+      showToast(err.message || 'Failed to upload background image.', 'error');
+    }
   };
 
   const organizedChats = useMemo(() => {
@@ -989,7 +1207,7 @@ export default function CommunicationPage() {
         </button>
 
         {/* Three-dot Conversation Sidebar Menu (KEPT!) */}
-        <div className="relative shrink-0">
+        <div className="relative shrink-0" data-conv-menu-container="true">
           <button
             type="button"
             onClick={(e) => {
@@ -1056,10 +1274,12 @@ export default function CommunicationPage() {
     <div className="w-full h-full flex-1 flex flex-col lg:flex-row overflow-hidden bg-white dark:bg-[#0F172A] min-w-0 min-h-0">
       {/* Left Sidebar */}
       <aside className="w-full lg:w-[320px] xl:w-[350px] border-b lg:border-b-0 lg:border-r border-[#E2E8F0] dark:border-[#24344F] flex flex-col shrink-0 bg-white dark:bg-[#162238] min-h-0">
-        <div className="p-3.5 border-b border-[#E2E8F0] dark:border-[#24344F] space-y-2.5 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <h1 className="text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">Communication</h1>
-            <div className="flex items-center gap-1.5">
+        <div className="p-3 xl:p-3.5 border-b border-[#E2E8F0] dark:border-[#24344F] space-y-2.5 shrink-0 min-w-0">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <h1 className="!text-[15px] xl:!text-base font-bold text-[#0F172A] dark:text-[#F8FAFC] truncate min-w-0 leading-tight">
+              Communication
+            </h1>
+            <div className="flex items-center gap-1 xl:gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -1067,7 +1287,7 @@ export default function CommunicationPage() {
                   setTasksPanelOpen(true);
                 }}
                 title="My Tasks & Team Tasks"
-                className="h-8 w-8 rounded-[9px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center cursor-pointer"
+                className="h-7 w-7 xl:h-8 xl:w-8 rounded-[8px] xl:rounded-[9px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <ClipboardList className="w-3.5 h-3.5" />
               </button>
@@ -1078,7 +1298,7 @@ export default function CommunicationPage() {
                   setBgModalOpen(true);
                 }}
                 title="Chat Background Settings"
-                className="h-8 w-8 rounded-[9px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center cursor-pointer"
+                className="h-7 w-7 xl:h-8 xl:w-8 rounded-[8px] xl:rounded-[9px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <ImageIcon className="w-3.5 h-3.5" />
               </button>
@@ -1086,7 +1306,7 @@ export default function CommunicationPage() {
                 type="button"
                 onClick={() => setMeetModalOpen(true)}
                 title="Schedule Meeting"
-                className="h-8 w-8 rounded-[9px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center cursor-pointer"
+                className="h-7 w-7 xl:h-8 xl:w-8 rounded-[8px] xl:rounded-[9px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center shrink-0 cursor-pointer"
               >
                 <CalendarPlus className="w-3.5 h-3.5" />
               </button>
@@ -1094,15 +1314,16 @@ export default function CommunicationPage() {
                 <button
                   type="button"
                   onClick={() => setGroupModalOpen(true)}
-                  className="h-8 px-2.5 rounded-[9px] bg-[#EFF6FF] dark:bg-[#1E3A8A]/35 text-[#2563EB] dark:text-[#93C5FD] hover:bg-[#2563EB] hover:text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="h-7 px-2 xl:h-8 xl:px-2.5 rounded-[8px] xl:rounded-[9px] bg-[#EFF6FF] dark:bg-[#1E3A8A]/35 text-[#2563EB] dark:text-[#93C5FD] hover:bg-[#2563EB] hover:text-white text-[11px] xl:text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <Plus className="w-3.5 h-3.5" /> Group
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>Group</span>
                 </button>
               )}
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-[10px] bg-slate-100 dark:bg-[#0F172A]/60">
+          <div className="grid grid-cols-3 items-center gap-1 p-1 rounded-[10px] bg-slate-100 dark:bg-[#0F172A]/60 w-full min-w-0">
             {[
               { id: 'chats', label: 'Chats', icon: MessageSquare },
               { id: 'groups', label: 'Groups', icon: Users },
@@ -1114,13 +1335,14 @@ export default function CommunicationPage() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`h-8 rounded-[8px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`w-full min-w-0 h-8 px-2 rounded-[8px] text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
                     activeTab === tab.id
                       ? 'bg-[#2563EB] text-white shadow-xs'
                       : 'text-[#64748B] dark:text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-white'
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" /> {tab.label}
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
                 </button>
               );
             })}
@@ -1194,20 +1416,179 @@ export default function CommunicationPage() {
                   <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
                     Upcoming Meetings
                   </div>
-                  {meetings.map((mt) => (
-                    <div key={mt.id} className="px-3.5 py-2.5">
-                      <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate">
-                        {mt.title}
+                  {meetings.map((mt) => {
+                    const mDate = String(mt.meeting_date || '').slice(0, 10);
+                    const mStart = String(mt.start_time || '00:00:00').slice(0, 8);
+                    const mEnd = mt.end_time ? String(mt.end_time).slice(0, 8) : null;
+                    const nowKey = getEffectiveNowKey();
+                    const startKey = `${mDate} ${mStart}`;
+                    const endKey = mEnd ? `${mDate} ${mEnd}` : null;
+                    const isBefore = nowKey < startKey;
+                    const isAfter = Boolean(endKey && nowKey >= endKey && mt.status !== 'ACTIVE');
+                    const isWindowOpen = !isBefore && !isAfter;
+                    return (
+                    <div key={mt.id} className="px-3.5 py-2.5 space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate">
+                            {mt.title}
+                          </div>
+                          <div className="text-[10.5px] text-[#64748B]">
+                            {mDate} · {mStart.slice(0, 5)}{mEnd ? `–${mEnd.slice(0, 5)}` : ''} ({mt.status})
+                          </div>
+                          <div className="text-[10px] text-[#64748B]">
+                            By: {mt.organizer_name} · {(mt.participant_ids || []).length || 1} participant(s)
+                          </div>
+                        </div>
+                        {mt.can_manage && (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Edit meeting & participants"
+                              onClick={() => {
+                                setEditMemberSearch('');
+                                setEditMeeting({
+                                  id: mt.id,
+                                  organizer_id: Number(mt.organizer_id),
+                                  title: mt.title || '',
+                                  description: mt.description || '',
+                                  meeting_date: mDate,
+                                  start_time: mStart.slice(0, 5),
+                                  end_time: mEnd ? mEnd.slice(0, 5) : '',
+                                  participant_ids: Array.isArray(mt.participant_ids) ? mt.participant_ids.map(Number) : [Number(mt.organizer_id)],
+                                });
+                              }}
+                              className="p-1 rounded hover:bg-blue-50 dark:hover:bg-blue-950/40 text-[#2563EB] cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Cancel / Delete meeting"
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: 'Delete Meeting',
+                                  message: `Cancel and remove "${mt.title}" from Upcoming Meetings? Participants will be notified.`,
+                                  confirmText: 'Delete',
+                                  cancelText: 'Cancel',
+                                  variant: 'danger',
+                                });
+                                if (!ok) return;
+                                try {
+                                  await apiRequest(`/communication/meetings/${mt.id}`, { method: 'DELETE' });
+                                  showToast('Meeting cancelled.', 'info');
+                                  loadScheduledAndMeetings();
+                                } catch (err) {
+                                  showToast(err?.message || 'Failed to delete meeting.', 'error');
+                                }
+                              }}
+                              className="p-1 rounded hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-500 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
                       </div>
-                      <div className="text-[10.5px] text-[#64748B]">
-                        {mt.meeting_date} · {mt.start_time?.slice(0, 5)}–{mt.end_time?.slice(0, 5)} ({mt.status})
-                      </div>
+                      {mt.can_manage && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!isWindowOpen}
+                            onClick={async () => {
+                              try {
+                                const res = await apiRequest(`/communication/meetings/${mt.id}/start`, { method: 'POST' });
+                                showToast(
+                                  res?.alreadyActive
+                                    ? `Meeting "${mt.title}" is already active.`
+                                    : `Meeting "${mt.title}" started. All invited participants called.`,
+                                  'success'
+                                );
+                                loadScheduledAndMeetings();
+                                if (res?.conversation_id) {
+                                  setSelectedConvId(Number(res.conversation_id));
+                                }
+                              } catch (err) {
+                                showToast(err?.message || 'Unable to start meeting.', 'error');
+                              }
+                            }}
+                            className={`flex-1 h-7 rounded-[8px] text-[10.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                              isWindowOpen
+                                ? 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white cursor-pointer'
+                                : 'bg-slate-100 dark:bg-[#1C2B45] text-[#64748B] cursor-not-allowed'
+                            }`}
+                          >
+                            <Phone className="w-3 h-3" />
+                            <span>
+                              {isBefore
+                                ? `Not Started (${mStart.slice(0, 5)})`
+                                : isAfter
+                                  ? 'Meeting Ended'
+                                  : mt.status === 'ACTIVE'
+                                    ? 'Rejoin Meeting'
+                                    : 'Start Meeting'}
+                            </span>
+                          </button>
+                          {mt.status === 'ACTIVE' && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const ok = await confirm({
+                                  title: 'End Meeting',
+                                  message: `End "${mt.title}" for everyone and move it to Meeting History?`,
+                                  confirmText: 'End Meeting',
+                                  cancelText: 'Cancel',
+                                  variant: 'danger',
+                                });
+                                if (!ok) return;
+                                try {
+                                  await apiRequest(`/communication/meetings/${mt.id}/end`, { method: 'POST' });
+                                  showToast('Meeting completed and moved to Meeting History.', 'info');
+                                  loadScheduledAndMeetings();
+                                } catch (err) {
+                                  showToast(err?.message || 'Failed to end meeting.', 'error');
+                                }
+                              }}
+                              className="h-7 px-2.5 rounded-[8px] bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-semibold cursor-pointer shrink-0"
+                            >
+                              End
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
-              <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                Call History
+              <div className="px-3.5 py-1.5 flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                  Call History
+                </span>
+                {callsHistory.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await confirm({
+                        title: 'Clear Call History',
+                        message: 'Clear all call history from your view? Other employees will still keep their own call history.',
+                        confirmText: 'Clear All',
+                        cancelText: 'Cancel',
+                        variant: 'danger',
+                      });
+                      if (!ok) return;
+                      try {
+                        await apiRequest('/communication/calls', { method: 'DELETE' });
+                        setCallsHistory([]);
+                        showToast('Call history cleared.', 'info');
+                      } catch (err) {
+                        showToast(err?.message || 'Failed to clear call history.', 'error');
+                      }
+                    }}
+                    className="text-[10.5px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                  >
+                    Clear Call History
+                  </button>
+                )}
               </div>
               {callsHistory.length === 0 ? (
                 <div className="p-5 text-center text-xs text-[#64748B]">No call history yet.</div>
@@ -1225,8 +1606,72 @@ export default function CommunicationPage() {
                         {c.call_status} · {c.created_at ? new Date(c.created_at).toLocaleString() : ''}
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      title="Delete Call History"
+                      onClick={async () => {
+                        const ok = await confirm({
+                          title: 'Delete Call History',
+                          message: 'Remove this call entry from your Call History? Other participants keep their copy.',
+                          confirmText: 'Delete',
+                          cancelText: 'Cancel',
+                          variant: 'danger',
+                        });
+                        if (!ok) return;
+                        try {
+                          await apiRequest(`/communication/calls/${c.id}`, { method: 'DELETE' });
+                          setCallsHistory((prev) => prev.filter((x) => x.id !== c.id));
+                          showToast('Call history entry deleted.', 'info');
+                        } catch (err) {
+                          showToast(err?.message || 'Failed to delete call history.', 'error');
+                        }
+                      }}
+                      className="p-1.5 rounded-lg text-[#64748B] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer shrink-0"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 ))
+              )}
+
+              {meetingHistory.length > 0 && (
+                <div>
+                  <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                    Meeting History
+                  </div>
+                  {meetingHistory.map((mh) => {
+                    const durSec = Number(mh.duration_seconds || 0);
+                    const durLabel = durSec > 0
+                      ? `${Math.floor(durSec / 60)}m ${durSec % 60}s`
+                      : '';
+                    return (
+                      <div key={`hist-${mh.id}`} className="px-3.5 py-2.5 space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate">
+                            {mh.title}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
+                              mh.status === 'COMPLETED'
+                                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                            }`}
+                          >
+                            {mh.status}
+                          </span>
+                        </div>
+                        <div className="text-[10.5px] text-[#64748B]">
+                          {String(mh.meeting_date || '').slice(0, 10)} · {String(mh.start_time || '').slice(0, 5)}
+                          {mh.end_time ? `–${String(mh.end_time).slice(0, 5)}` : ''}
+                          {durLabel ? ` · ${durLabel}` : ''}
+                        </div>
+                        <div className="text-[10px] text-[#64748B] truncate">
+                          By: {mh.organizer_name} · {(mh.participant_ids || []).length || 1} participant(s)
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           ) : (
@@ -1247,20 +1692,23 @@ export default function CommunicationPage() {
                   {organizedChats.favorites.map(renderConvItem)}
                 </div>
               )}
-              <div>
-                <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
-                  {activeTab === 'groups' ? 'Groups' : 'Recent Chats'}
-                </div>
-                {organizedChats.recent.length === 0 &&
-                organizedChats.pinned.length === 0 &&
-                organizedChats.favorites.length === 0 ? (
-                  <div className="p-6 text-center text-xs text-[#64748B]">
-                    No conversations yet. Search above to start chatting.
+              {(organizedChats.recent.length > 0 ||
+                (organizedChats.pinned.length === 0 && organizedChats.favorites.length === 0)) && (
+                <div>
+                  <div className="px-3.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[#64748B]">
+                    {activeTab === 'groups' ? 'Groups' : 'Recent Chats'}
                   </div>
-                ) : (
-                  organizedChats.recent.map(renderConvItem)
-                )}
-              </div>
+                  {organizedChats.recent.length === 0 ? (
+                    <div className="px-4 py-6 text-center text-xs text-[#64748B]">
+                      {activeTab === 'groups'
+                        ? 'No groups yet.'
+                        : 'No conversations yet. Search above to start chatting.'}
+                    </div>
+                  ) : (
+                    organizedChats.recent.map(renderConvItem)
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -1327,37 +1775,77 @@ export default function CommunicationPage() {
               </button>
 
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTasksPanelMode('conversation');
-                    setTasksPanelOpen(true);
-                  }}
-                  title={selectedConv.conversation_type === 'GROUP' ? 'Group Tasks' : 'Assigned Tasks'}
-                  className="h-9 px-2.5 rounded-[10px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <ClipboardList className="w-4 h-4" />
-                  <span className="hidden md:inline">Tasks</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBgScope('current');
-                    setBgModalOpen(true);
-                  }}
-                  title="Customize this chat background"
-                  className="h-9 w-9 rounded-[10px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center cursor-pointer"
-                >
-                  <ImageIcon className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSchedModalOpen(true)}
-                  title="Schedule message"
-                  className="h-9 w-9 rounded-[10px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center cursor-pointer"
-                >
-                  <CalendarClock className="w-4 h-4" />
-                </button>
+                {/* Consolidated Chat Settings Dropdown (Tasks, Schedule Message, Chat Background, Delete Chat) */}
+                <div ref={chatSettingsRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setChatSettingsOpen((v) => !v)}
+                    title="Chat Settings"
+                    aria-label="Chat Settings"
+                    className={`h-9 w-9 rounded-[10px] border flex items-center justify-center cursor-pointer transition-colors ${
+                      chatSettingsOpen
+                        ? 'border-[#2563EB] bg-blue-50 dark:bg-blue-950/50 text-[#2563EB]'
+                        : 'border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB]'
+                    }`}
+                  >
+                    <Settings className="w-4 h-4" />
+                  </button>
+                  {chatSettingsOpen && (
+                    <div className="absolute right-0 top-11 z-50 w-52 rounded-[12px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#2A3B59] shadow-2xl py-1.5 text-xs font-medium">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatSettingsOpen(false);
+                          setTasksPanelMode('conversation');
+                          setTasksPanelOpen(true);
+                        }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-[#1E2E4A] flex items-center gap-2.5 text-[#0F172A] dark:text-[#F8FAFC] cursor-pointer"
+                      >
+                        <ClipboardList className="w-4 h-4 text-[#2563EB]" />
+                        <span>{t('nav.tasks', 'Tasks')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatSettingsOpen(false);
+                          setSchedModalOpen(true);
+                        }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-[#1E2E4A] flex items-center gap-2.5 text-[#0F172A] dark:text-[#F8FAFC] cursor-pointer"
+                      >
+                        <CalendarClock className="w-4 h-4 text-[#2563EB]" />
+                        <span>Schedule Message</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChatSettingsOpen(false);
+                          setBgScope('current');
+                          setBgModalOpen(true);
+                        }}
+                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-[#1E2E4A] flex items-center gap-2.5 text-[#0F172A] dark:text-[#F8FAFC] cursor-pointer"
+                      >
+                        <ImageIcon className="w-4 h-4 text-[#2563EB]" />
+                        <span>Chat Background</span>
+                      </button>
+                      {!isSelfConv && (
+                        <>
+                          <div className="my-1 border-t border-slate-100 dark:border-[#24344F]" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setChatSettingsOpen(false);
+                              handleDeleteChat(selectedConv);
+                            }}
+                            className="w-full px-3.5 py-2 text-left text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2.5 cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            <span>Delete Chat</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
                 {!isSelfConv && (
                   <>
                     <button
@@ -1436,21 +1924,35 @@ export default function CommunicationPage() {
                     const isOutgoing = Number(c.initiator_user_id) === myId;
                     const dur = formatCallDuration(c.started_at, c.ended_at);
                     return (
-                      <div key={`call-${c.id}`} className="flex justify-center">
+                      <div
+                        key={`call-${c.id}`}
+                        className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}
+                      >
                         <button
                           type="button"
                           onClick={() => handleCallHistoryClick(c)}
                           title="Click to call back"
-                          className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-100/90 dark:bg-[#1C2B45] hover:bg-blue-50 dark:hover:bg-blue-950/50 border border-[#E2E8F0] dark:border-[#304363] hover:border-[#2563EB] text-[11px] font-medium text-[#475569] dark:text-[#CBD5E1] transition-colors cursor-pointer"
+                          className={`inline-flex flex-col gap-0.5 max-w-[82%] sm:max-w-[68%] px-3.5 py-2 rounded-[14px] border text-left transition-colors cursor-pointer ${
+                            isOutgoing
+                              ? 'bg-blue-50 dark:bg-[#1E3A8A]/40 border-blue-200 dark:border-blue-700/60 hover:border-[#2563EB] rounded-br-sm text-[#0F172A] dark:text-[#F8FAFC]'
+                              : 'bg-white dark:bg-[#1C2B45] border-[#E2E8F0] dark:border-[#304363] hover:border-[#2563EB] rounded-bl-sm text-[#0F172A] dark:text-[#F8FAFC]'
+                          }`}
                         >
-                          {c.call_type === 'VIDEO' ? <Video className="w-3.5 h-3.5 text-[#2563EB]" /> : <Phone className="w-3.5 h-3.5 text-[#2563EB]" />}
-                          <span>
-                            {isOutgoing ? 'Outgoing' : 'Incoming'} {c.call_type === 'VIDEO' ? 'Video' : 'Audio'} Call
-                          </span>
-                          <span>·</span>
-                          <span className="font-semibold">{c.call_status}</span>
-                          {dur && <span>({dur})</span>}
-                          <span className="opacity-75">· {formatTime(c.created_at)}</span>
+                          <div className="flex items-center gap-2 text-xs font-semibold">
+                            {c.call_type === 'VIDEO' ? (
+                              <Video className={`w-3.5 h-3.5 shrink-0 ${isOutgoing ? 'text-[#2563EB]' : 'text-emerald-600'}`} />
+                            ) : (
+                              <Phone className={`w-3.5 h-3.5 shrink-0 ${isOutgoing ? 'text-[#2563EB]' : 'text-emerald-600'}`} />
+                            )}
+                            <span>
+                              {isOutgoing ? 'Outgoing' : 'Incoming'} {c.call_type === 'VIDEO' ? 'Video' : 'Audio'} Call
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[10.5px] text-[#64748B] dark:text-[#94A3B8]">
+                            <span className="font-semibold">{c.call_status}</span>
+                            {dur && <span>· {dur}</span>}
+                            <span>· {formatTime(c.created_at)}</span>
+                          </div>
                         </button>
                       </div>
                     );
@@ -1585,6 +2087,53 @@ export default function CommunicationPage() {
                             </div>
                           </>
                         )}
+                        {/* Inline Translated Message Preview (never overwrites original!) */}
+                        {m.message_text && msgTranslations[m.id] && (
+                          <div
+                            className={`mt-1.5 pt-1.5 border-t text-[11.5px] leading-relaxed break-words ${
+                              isMine ? 'border-white/25 text-blue-50' : 'border-slate-200 dark:border-[#2A3B59] text-[#334155] dark:text-[#E2E8F0]'
+                            }`}
+                          >
+                            {msgTranslations[m.id].loading ? (
+                              <span className="inline-flex items-center gap-1.5 opacity-80">
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                                {t('comm.translating', 'Translating...')}
+                              </span>
+                            ) : msgTranslations[m.id].showTranslated ? (
+                              <>
+                                <div className="whitespace-pre-wrap">{msgTranslations[m.id].translatedText}</div>
+                                <div className="mt-1 flex items-center justify-between gap-2 text-[10px] opacity-80">
+                                  <span>Translated · {getTranslateLangMeta(msgTranslations[m.id].targetLang).name}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setMsgTranslations((prev) => ({
+                                        ...prev,
+                                        [m.id]: { ...prev[m.id], showTranslated: false },
+                                      }))
+                                    }
+                                    className="underline font-semibold cursor-pointer"
+                                  >
+                                    {t('comm.showOriginal', 'Show Original')}
+                                  </button>
+                                </div>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setMsgTranslations((prev) => ({
+                                    ...prev,
+                                    [m.id]: { ...prev[m.id], showTranslated: true },
+                                  }))
+                                }
+                                className="text-[10px] underline font-semibold opacity-85 cursor-pointer"
+                              >
+                                {t('comm.showTranslation', 'Show Translation')} ({getTranslateLangMeta(msgTranslations[m.id].targetLang).name})
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </div>
                         <button
                           type="button"
@@ -1597,7 +2146,7 @@ export default function CommunicationPage() {
                               msg: m,
                             });
                           }}
-                          title="React"
+                          title={t('comm.react', 'React')}
                           className="opacity-0 group-hover/msg:opacity-100 focus:opacity-100 p-1.5 rounded-full bg-white dark:bg-[#1C2B45] border border-[#E2E8F0] dark:border-[#304363] text-[#64748B] hover:text-[#2563EB] shadow-xs transition-opacity shrink-0 cursor-pointer"
                         >
                           <Smile className="w-3.5 h-3.5" />
@@ -1673,6 +2222,41 @@ export default function CommunicationPage() {
                     className="p-1 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
                   >
                     <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Optional Draft Translation Preview (never auto-sends!) */}
+            {draftTranslation && (
+              <div className="px-4 py-2 bg-indigo-50/80 dark:bg-[#1A2942] border-t border-indigo-200/70 dark:border-[#304363] flex items-start justify-between gap-3 shrink-0 text-xs">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10.5px] font-bold text-[#2563EB] mb-0.5">
+                    {t('comm.translateDraft', 'Translate Draft')} · {getTranslateLangMeta(draftTranslation.targetLang).name}
+                  </div>
+                  {draftTranslation.loading ? (
+                    <span className="inline-flex items-center gap-1.5 text-[#64748B]">
+                      <Loader2 className="w-3 h-3 animate-spin" /> {t('comm.translating', 'Translating...')}
+                    </span>
+                  ) : (
+                    <div className="text-[#0F172A] dark:text-[#F8FAFC] break-words">{draftTranslation.translatedText}</div>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {!draftTranslation.loading && draftTranslation.translatedText && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraftText(draftTranslation.translatedText);
+                        setDraftTranslation(null);
+                      }}
+                      className="h-7 px-2.5 rounded-[7px] bg-[#2563EB] text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      Use
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setDraftTranslation(null)} className="p-1 text-[#64748B] cursor-pointer">
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               </div>
@@ -1754,15 +2338,25 @@ export default function CommunicationPage() {
                     });
                   }
                 }}
-                placeholder={stagedFile ? 'Add an optional caption and click Send...' : 'Type a message...'}
+                placeholder={stagedFile ? 'Add an optional caption and click Send...' : t('comm.typeMessage', 'Type a message...')}
                 className="saas-input flex-1 h-10 text-xs"
               />
+              {draftText.trim() && (
+                <button
+                  type="button"
+                  onClick={handleTranslateDraft}
+                  title={`${t('comm.translateDraft', 'Translate Draft')} → ${getTranslateLangMeta(translateTargetLang).name}`}
+                  className="h-10 w-10 rounded-[11px] border border-[#E2E8F0] dark:border-[#304363] bg-slate-50 dark:bg-[#1A2942] text-[#2563EB] hover:bg-blue-50 flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Languages className="w-4 h-4" />
+                </button>
+              )}
               <button
                 type="submit"
                 disabled={(!draftText.trim() && !stagedFile) || sending || uploading}
                 className="h-10 px-4 rounded-[11px] bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
               >
-                <Send className="w-3.5 h-3.5" /> {uploading ? `${uploadProgress}%` : 'Send'}
+                <Send className="w-3.5 h-3.5" /> {uploading ? `${uploadProgress}%` : t('comm.send', 'Send')}
               </button>
             </form>
           </>
@@ -1835,8 +2429,94 @@ export default function CommunicationPage() {
               }}
               className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-[#1E2E4A] flex items-center gap-2 cursor-pointer"
             >
-              <Smile className="w-3.5 h-3.5" /> React
+              <Smile className="w-3.5 h-3.5" /> {t('comm.react', 'React')}
             </button>
+            {ctxMenu.msg.message_text && (
+              <div
+                className="relative"
+                onMouseEnter={() => {
+                  if (translateSubmenuTimerRef.current) clearTimeout(translateSubmenuTimerRef.current);
+                  setTranslateSubmenuOpen(true);
+                }}
+                onMouseLeave={() => {
+                  translateSubmenuTimerRef.current = setTimeout(() => {
+                    setTranslateSubmenuOpen(false);
+                  }, 160);
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setTranslateSubmenuOpen((v) => !v)}
+                  className="w-full px-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-[#1E2E4A] flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <Languages className="w-3.5 h-3.5 text-[#2563EB]" />
+                    {t('comm.translate', 'Translate')}
+                  </span>
+                  <span className="text-[10px] opacity-60">▸</span>
+                </button>
+
+                {translateSubmenuOpen && (
+                  <div
+                    onMouseEnter={() => {
+                      if (translateSubmenuTimerRef.current) clearTimeout(translateSubmenuTimerRef.current);
+                    }}
+                    onMouseLeave={() => {
+                      translateSubmenuTimerRef.current = setTimeout(() => {
+                        setTranslateSubmenuOpen(false);
+                      }, 160);
+                    }}
+                    className={`absolute z-[10085] w-56 rounded-[12px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#2A3B59] shadow-2xl p-2 space-y-1.5 ${
+                      ctxMenu.x + 192 + 232 > window.innerWidth ? 'right-full mr-1' : 'left-full ml-1'
+                    } ${
+                      ctxMenu.y + 280 > window.innerHeight ? 'bottom-0' : 'top-0'
+                    }`}
+                  >
+                    <input
+                      type="search"
+                      autoFocus
+                      value={translateSearch}
+                      onChange={(e) => setTranslateSearch(e.target.value)}
+                      onClick={(e) => e.stopPropagation()}
+                      placeholder={t('comm.searchLanguage', 'Search language...')}
+                      className="w-full h-7 px-2.5 rounded-[7px] bg-[#F8FAFC] dark:bg-[#0D1626] border border-[#CBD5E1] dark:border-[#334155] text-[11.5px] focus:outline-none focus:border-[#2563EB]"
+                    />
+                    <div className="max-h-56 overflow-y-auto space-y-0.5">
+                      {CHAT_TRANSLATE_LANGUAGES.filter((l) => {
+                        const q = translateSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          l.name.toLowerCase().includes(q) ||
+                          l.nativeName.toLowerCase().includes(q) ||
+                          l.code.toLowerCase().includes(q)
+                        );
+                      }).map((l) => (
+                        <button
+                          key={l.code}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const targetMsg = ctxMenu.msg;
+                            setTranslateSubmenuOpen(false);
+                            setTranslateSearch('');
+                            setCtxMenu(null);
+                            handleTranslateMessage(targetMsg, l.code);
+                          }}
+                          className={`w-full px-2.5 py-1.5 rounded-[7px] text-left text-[11.5px] flex items-center justify-between cursor-pointer ${
+                            translateTargetLang === l.code
+                              ? 'bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] font-semibold'
+                              : 'hover:bg-slate-50 dark:hover:bg-[#1E2E4A] text-[#0F172A] dark:text-[#F8FAFC]'
+                          }`}
+                        >
+                          <span>{l.name}</span>
+                          <span className="text-[10.5px] opacity-75">{l.nativeName}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {ctxMenu.msg.message_text && (
               <button
                 type="button"
@@ -2099,7 +2779,7 @@ export default function CommunicationPage() {
               <div className="grid grid-cols-3 gap-2">
                 <input type="date" required value={meetForm.meeting_date} onChange={(e) => setMeetForm({ ...meetForm, meeting_date: e.target.value })} className="saas-input text-xs" />
                 <input type="time" required value={meetForm.start_time} onChange={(e) => setMeetForm({ ...meetForm, start_time: e.target.value })} className="saas-input text-xs" />
-                <input type="time" required value={meetForm.end_time} onChange={(e) => setMeetForm({ ...meetForm, end_time: e.target.value })} className="saas-input text-xs" />
+                <input type="time" value={meetForm.end_time} onChange={(e) => setMeetForm({ ...meetForm, end_time: e.target.value })} title="Optional End Time" className="saas-input text-xs" />
               </div>
               <select value={meetForm.meeting_type} onChange={(e) => setMeetForm({ ...meetForm, meeting_type: e.target.value })} className="saas-input text-xs">
                 <option value="AUDIO">Audio Meeting</option>
@@ -2190,6 +2870,162 @@ export default function CommunicationPage() {
             groupMembers={selectedConv?.participants || []}
             onClose={() => setTasksPanelOpen(false)}
           />,
+          document.body
+        )}
+      {/* Edit Meeting Modal */}
+      {editMeeting &&
+        createPortal(
+          <div className="fixed inset-0 z-[10060] flex items-center justify-center bg-slate-950/60 backdrop-blur-[2px] p-4">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!editMeeting.title.trim()) {
+                  showToast('Meeting title is required.', 'error');
+                  return;
+                }
+                if (editMeeting.end_time && editMeeting.end_time <= editMeeting.start_time) {
+                  showToast('End time must be after start time.', 'error');
+                  return;
+                }
+                setSavingMeeting(true);
+                try {
+                  await apiRequest(`/communication/meetings/${editMeeting.id}`, {
+                    method: 'PATCH',
+                    body: editMeeting,
+                  });
+                  showToast('Meeting updated.', 'success');
+                  setEditMeeting(null);
+                  loadScheduledAndMeetings();
+                } catch (err) {
+                  showToast(err?.message || 'Failed to update meeting.', 'error');
+                } finally {
+                  setSavingMeeting(false);
+                }
+              }}
+              className="w-full max-w-md rounded-[20px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#2A3B59] shadow-2xl p-5 space-y-3.5 text-xs"
+            >
+              <div className="flex items-center justify-between border-b border-[#E2E8F0] dark:border-[#2A3B59] pb-2.5">
+                <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">Edit Scheduled Meeting</h3>
+                <button type="button" onClick={() => setEditMeeting(null)} className="p-1 text-[#64748B] hover:text-[#0F172A] cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Meeting Title *</label>
+                <input
+                  required
+                  value={editMeeting.title}
+                  onChange={(e) => setEditMeeting((m) => ({ ...m, title: e.target.value }))}
+                  className="saas-input w-full h-9 text-xs"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block font-semibold mb-1">Date *</label>
+                  <input
+                    type="date"
+                    required
+                    value={editMeeting.meeting_date}
+                    onChange={(e) => setEditMeeting((m) => ({ ...m, meeting_date: e.target.value }))}
+                    className="saas-input w-full h-9 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">Start *</label>
+                  <input
+                    type="time"
+                    required
+                    value={editMeeting.start_time}
+                    onChange={(e) => setEditMeeting((m) => ({ ...m, start_time: e.target.value }))}
+                    className="saas-input w-full h-9 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold mb-1">End (Optional)</label>
+                  <input
+                    type="time"
+                    value={editMeeting.end_time}
+                    onChange={(e) => setEditMeeting((m) => ({ ...m, end_time: e.target.value }))}
+                    className="saas-input w-full h-9 text-xs"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Description</label>
+                <textarea
+                  rows={2}
+                  value={editMeeting.description}
+                  onChange={(e) => setEditMeeting((m) => ({ ...m, description: e.target.value }))}
+                  className="saas-input w-full py-2 text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="block font-semibold">
+                  Meeting Participants ({(editMeeting.participant_ids || []).length})
+                </label>
+                <input
+                  type="search"
+                  value={editMemberSearch}
+                  onChange={(e) => setEditMemberSearch(e.target.value)}
+                  placeholder="Search employees to add/remove..."
+                  className="saas-input w-full h-8 text-xs"
+                />
+                <div className="max-h-36 overflow-y-auto rounded-[10px] border border-[#E2E8F0] dark:border-[#2A3B59] divide-y divide-slate-100 dark:divide-[#24344F]">
+                  {allEmployees
+                    .filter((emp) => {
+                      const q = editMemberSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        String(emp.employee_name || '').toLowerCase().includes(q) ||
+                        String(emp.ps_number || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((emp) => {
+                      const eid = Number(emp.id);
+                      const isCreatorRow = eid === Number(editMeeting.organizer_id);
+                      const checked = (editMeeting.participant_ids || []).includes(eid) || isCreatorRow;
+                      return (
+                        <label
+                          key={eid}
+                          className={`flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs ${
+                            isCreatorRow ? 'bg-slate-50/70 dark:bg-[#0F1A30]/50 cursor-not-allowed' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1E2E4A]'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={isCreatorRow}
+                              onChange={() => {
+                                if (isCreatorRow) return;
+                                setEditMeeting((m) => {
+                                  const cur = Array.isArray(m.participant_ids) ? m.participant_ids : [];
+                                  const next = cur.includes(eid) ? cur.filter((x) => x !== eid) : [...cur, eid];
+                                  return { ...m, participant_ids: next };
+                                });
+                              }}
+                              className="accent-[#2563EB]"
+                            />
+                            <span className="truncate font-medium">{emp.employee_name}</span>
+                          </div>
+                          {isCreatorRow && (
+                            <span className="text-[10px] font-semibold text-[#2563EB] shrink-0">Creator</span>
+                          )}
+                        </label>
+                      );
+                    })}
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#2A3B59]">
+                <button type="button" onClick={() => setEditMeeting(null)} className="btn-secondary text-xs px-3.5 h-8">
+                  Cancel
+                </button>
+                <button type="submit" disabled={savingMeeting} className="btn-primary text-xs px-4 h-8 disabled:opacity-50">
+                  {savingMeeting ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>,
           document.body
         )}
     </div>

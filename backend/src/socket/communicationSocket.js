@@ -259,13 +259,149 @@ export function initCommunicationSocket(httpServer) {
       }
     });
 
-    // ---- 1:1 & Group WebRTC Call Signaling + Busy Status ----
-    socket.on('call:invite', ({ callId, conversationId, targetUserIds = [], callType = 'AUDIO', isGroup = false }) => {
+    // ---- 1:1 & Group WebRTC Call Signaling + Busy/Offline/Duplicate + 30s No-Answer Timeout ----
+    const RING_TIMEOUT_MS = 30000;
+
+    // Shared helper attached at module scope via global Map so all sockets share atomic state
+    if (!globalThis.__attendflowActiveCalls) {
+      globalThis.__attendflowActiveCalls = new Map();
+    }
+    const activeCallSessions = globalThis.__attendflowActiveCalls;
+
+    const clearCallSession = (callId) => {
+      const key = Number(callId);
+      const sess = activeCallSessions.get(key);
+      if (!sess) return null;
+      if (sess.timer) {
+        clearTimeout(sess.timer);
+        sess.timer = null;
+      }
+      activeCallSessions.delete(key);
+      setUserBusy(sess.callerId, `call:${key}`, false);
+      for (const tid of sess.targetIds) {
+        setUserBusy(tid, `call:${key}`, false);
+      }
+      return sess;
+    };
+
+    const findDuplicateSession = (callerId, targetId) => {
+      const a = Number(callerId);
+      const b = Number(targetId);
+      for (const sess of activeCallSessions.values()) {
+        if (sess.isGroup) continue;
+        const involvesA = sess.callerId === a || sess.targetIds.includes(a);
+        const involvesB = sess.callerId === b || sess.targetIds.includes(b);
+        if (involvesA && involvesB) return sess;
+      }
+      return null;
+    };
+
+    const updateCallStatusDb = async (callId, status) => {
+      try {
+        await getPool().query(
+          `UPDATE chat_calls
+           SET call_status = ?, ended_at = COALESCE(ended_at, NOW(3))
+           WHERE id = ?`,
+          [String(status), Number(callId)]
+        );
+      } catch {
+        // non-blocking
+      }
+    };
+
+    socket.on('call:invite', async ({ callId, conversationId, targetUserIds = [], callType = 'AUDIO', isGroup = false, calleeName = '' }) => {
+      const cid = Number(callId);
       const targets = [...new Set(targetUserIds.map(Number).filter((id) => id && id !== userId))];
-      setUserBusy(userId, `call:${callId}`, true);
+      if (!cid || targets.length === 0) return;
+
+      if (!isGroup && targets.length === 1) {
+        const tid = targets[0];
+        // 1. Duplicate call check (already ringing or active between same two users)
+        const dup = findDuplicateSession(userId, tid);
+        if (dup) {
+          emitToUser(userId, 'call:duplicate', {
+            callId: cid,
+            existingCallId: dup.callId,
+            conversationId: Number(conversationId),
+            message: 'Already in a call with this employee.',
+          });
+          await updateCallStatusDb(cid, 'CANCELLED');
+          return;
+        }
+        // 2. Offline check (never wait 30s or play unanswered voice for offline users)
+        if (!isUserOnline(tid)) {
+          await updateCallStatusDb(cid, 'OFFLINE');
+          emitToUser(userId, 'call:offline', {
+            callId: cid,
+            conversationId: Number(conversationId),
+            calleeName: calleeName || 'Employee',
+            message: 'Employee is Offline',
+          });
+          return;
+        }
+        // 3. Busy check (do NOT disturb recipient's existing call, do NOT ring!)
+        if (isUserBusy(tid)) {
+          await updateCallStatusDb(cid, 'BUSY');
+          emitToUser(userId, 'call:busy', {
+            callId: cid,
+            conversationId: Number(conversationId),
+            calleeName: calleeName || 'Employee',
+            message: 'User is Busy',
+          });
+          return;
+        }
+      }
+
+      // Resolve callee display name for unanswered voice announcement (server authoritative)
+      let resolvedCalleeName = String(calleeName || '').trim();
+      if (!isGroup && targets.length === 1 && !resolvedCalleeName) {
+        try {
+          const [[row]] = await getPool().query('SELECT EmployeeName FROM users WHERE Id = ? LIMIT 1', [targets[0]]);
+          if (row?.EmployeeName) resolvedCalleeName = row.EmployeeName;
+        } catch {
+          // ignore
+        }
+      }
+
+      const session = {
+        callId: cid,
+        conversationId: Number(conversationId),
+        callerId: userId,
+        callerName: socket.user.employee_name,
+        targetIds: targets,
+        calleeName: resolvedCalleeName || 'Employee',
+        callType,
+        isGroup: Boolean(isGroup),
+        status: 'RINGING',
+        timer: null,
+      };
+      activeCallSessions.set(cid, session);
+      setUserBusy(userId, `call:${cid}`, true);
+
+      // Atomic 30-second unanswered ringing timeout
+      session.timer = setTimeout(async () => {
+        const cur = activeCallSessions.get(cid);
+        if (!cur || cur.status !== 'RINGING') return;
+        cur.status = 'NO_ANSWER';
+        clearCallSession(cid);
+        await updateCallStatusDb(cid, 'NO ANSWER');
+        emitToUser(cur.callerId, 'call:no_answer', {
+          callId: cid,
+          conversationId: cur.conversationId,
+          calleeName: cur.calleeName,
+        });
+        for (const tid of cur.targetIds) {
+          emitToUser(tid, 'call:ended', {
+            callId: cid,
+            conversationId: cur.conversationId,
+            reason: 'NO_ANSWER',
+          });
+        }
+      }, RING_TIMEOUT_MS);
+
       for (const tid of targets) {
         emitToUser(tid, 'call:incoming', {
-          callId,
+          callId: cid,
           conversationId: Number(conversationId),
           callType,
           isGroup: Boolean(isGroup),
@@ -276,32 +412,108 @@ export function initCommunicationSocket(httpServer) {
     });
 
     socket.on('call:accept', ({ callId, conversationId, toUserId }) => {
-      setUserBusy(userId, `call:${callId}`, true);
+      const cid = Number(callId);
+      const sess = activeCallSessions.get(cid);
+      if (sess && sess.status !== 'RINGING') {
+        emitToUser(userId, 'call:ended', { callId: cid, conversationId: Number(conversationId), reason: 'EXPIRED' });
+        return;
+      }
+      if (sess) {
+        if (sess.timer) {
+          clearTimeout(sess.timer);
+          sess.timer = null;
+        }
+        sess.status = 'ACTIVE';
+      }
+      setUserBusy(userId, `call:${cid}`, true);
       emitToUser(toUserId, 'call:accepted', {
-        callId,
+        callId: cid,
         conversationId: Number(conversationId),
         fromUser: socket.user,
       });
     });
 
-    socket.on('call:reject', ({ callId, conversationId, toUserId }) => {
+    socket.on('call:reject', async ({ callId, conversationId, toUserId }) => {
+      const cid = Number(callId);
+      clearCallSession(cid);
+      await updateCallStatusDb(cid, 'DECLINED');
       emitToUser(toUserId, 'call:rejected', {
-        callId,
+        callId: cid,
         conversationId: Number(conversationId),
         fromUser: socket.user,
       });
     });
 
     socket.on('call:end', ({ callId, conversationId, targetUserIds = [] }) => {
-      setUserBusy(userId, `call:${callId}`, false);
-      for (const tid of targetUserIds) {
-        setUserBusy(tid, `call:${callId}`, false);
+      const cid = Number(callId);
+      const sess = clearCallSession(cid);
+      const notifyIds = sess
+        ? [...new Set([sess.callerId, ...sess.targetIds, ...targetUserIds.map(Number)])].filter((id) => id && id !== userId)
+        : targetUserIds.map(Number).filter((id) => id && id !== userId);
+      for (const tid of notifyIds) {
+        setUserBusy(tid, `call:${cid}`, false);
         emitToUser(tid, 'call:ended', {
-          callId,
+          callId: cid,
           conversationId: Number(conversationId),
           fromUser: socket.user,
         });
       }
+    });
+
+    // Hold / Resume notification
+    socket.on('call:hold', ({ callId, toUserId, onHold }) => {
+      if (!toUserId) return;
+      emitToUser(toUserId, 'call:hold', {
+        callId: Number(callId),
+        fromUserId: userId,
+        onHold: Boolean(onHold),
+      });
+    });
+
+    // Immediate Stop Screen Share sync (clears stale frames & revokes remote control)
+    socket.on('screen:stopped', ({ callId, toUserId }) => {
+      if (!toUserId) return;
+      emitToUser(toUserId, 'screen:stopped', {
+        callId: Number(callId),
+        fromUserId: userId,
+      });
+    });
+
+    // Permission-based Remote Screen Control signaling (explicit owner approval required)
+    socket.on('rc:request', ({ callId, toUserId }) => {
+      if (!toUserId) return;
+      emitToUser(toUserId, 'rc:request', {
+        callId: Number(callId),
+        fromUser: socket.user,
+      });
+    });
+    socket.on('rc:allow', ({ callId, toUserId }) => {
+      if (!toUserId) return;
+      emitToUser(toUserId, 'rc:allow', {
+        callId: Number(callId),
+        fromUserId: userId,
+      });
+    });
+    socket.on('rc:deny', ({ callId, toUserId }) => {
+      if (!toUserId) return;
+      emitToUser(toUserId, 'rc:deny', {
+        callId: Number(callId),
+        fromUserId: userId,
+      });
+    });
+    socket.on('rc:revoke', ({ callId, toUserId }) => {
+      if (!toUserId) return;
+      emitToUser(toUserId, 'rc:revoke', {
+        callId: Number(callId),
+        fromUserId: userId,
+      });
+    });
+    socket.on('rc:release', ({ callId, toUserId }) => {
+      if (!toUserId) return;
+      emitToUser(toUserId, 'rc:release', {
+        callId: Number(callId),
+        fromUserId: userId,
+      });
     });
 
     socket.on('call:offer', ({ callId, toUserId, sdp }) => {
@@ -330,7 +542,20 @@ export function initCommunicationSocket(httpServer) {
         set.delete(socket.id);
         if (set.size === 0) {
           onlineSockets.delete(userId);
-          // Clear busy markers only if user has zero active sockets left
+          // Clean up any active/ringing calls involving this user so Busy never gets stuck
+          for (const [cid, sess] of [...activeCallSessions.entries()]) {
+            if (sess.callerId === userId || sess.targetIds.includes(userId)) {
+              clearCallSession(cid);
+              const others = [sess.callerId, ...sess.targetIds].filter((id) => id && id !== userId);
+              for (const oid of others) {
+                emitToUser(oid, 'call:ended', {
+                  callId: cid,
+                  conversationId: sess.conversationId,
+                  reason: 'DISCONNECTED',
+                });
+              }
+            }
+          }
           busyReasons.delete(userId);
         }
       }

@@ -128,6 +128,29 @@ export default function CalendarPage({ navContext }) {
   const [gujaratInfo, setGujaratInfo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedDay, setSelectedDay] = useState(null);
+  const [selectedDayDpr, setSelectedDayDpr] = useState(null);
+
+  useEffect(() => {
+    if (!selectedDay?.date || isAdmin && selectedUserId === 'ALL') {
+      setSelectedDayDpr(null);
+      return;
+    }
+    let cancelled = false;
+    const qs = new URLSearchParams({ date: selectedDay.date });
+    if (isAdmin && selectedUserId && selectedUserId !== 'ALL') {
+      qs.set('userId', String(selectedUserId));
+    }
+    apiRequest(`/dpr/day-details?${qs.toString()}`)
+      .then((res) => {
+        if (!cancelled) setSelectedDayDpr(res);
+      })
+      .catch(() => {
+        if (!cancelled) setSelectedDayDpr(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDay?.date, selectedUserId, isAdmin]);
 
   // Integrated Holidays Search + Admin CRUD Modal State
   const [holidaySearch, setHolidaySearch] = useState('');
@@ -1117,23 +1140,52 @@ export default function CalendarPage({ navContext }) {
                     <StatusBadge status={selectedDay.attendanceStatus} />
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="app-subcard p-3 text-center">
-                      <div className="text-[11px] font-medium text-[#64748B]">Punch In</div>
-                      <div className="text-sm font-bold text-[#0F172A] dark:text-white mt-1 tabular-nums">
-                        {selectedDay.punchInTime || '—'}
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="app-subcard p-3 text-center">
+                        <div className="text-[11px] font-medium text-[#64748B]">Selected Date</div>
+                        <div className="text-sm font-bold text-[#0F172A] dark:text-white mt-1 tabular-nums">
+                          {selectedDay.date}
+                        </div>
+                      </div>
+                      <div className="app-subcard p-3 text-center">
+                        <div className="text-[11px] font-medium text-[#64748B]">Attendance Status</div>
+                        <div className="mt-1 flex justify-center">
+                          <StatusBadge
+                            status={
+                              selectedDayDpr?.attendance_status ||
+                              (selectedDay.isWeeklyOff
+                                ? 'WOFF'
+                                : selectedDay.officialHoliday
+                                  ? 'Holiday'
+                                  : selectedDay.leaveDetails
+                                    ? 'On Leave'
+                                    : selectedDay.statusLabel || 'Pending')
+                            }
+                          />
+                        </div>
+                      </div>
+                      <div className="app-subcard p-3 text-center">
+                        <div className="text-[11px] font-medium text-[#64748B]">DPR Submitted Time</div>
+                        <div className="text-sm font-bold text-[#2563EB] mt-1 tabular-nums">
+                          {selectedDayDpr?.submitted_at
+                            ? new Date(selectedDayDpr.submitted_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                            : '-'}
+                        </div>
                       </div>
                     </div>
-                    <div className="app-subcard p-3 text-center">
-                      <div className="text-[11px] font-medium text-[#64748B]">Punch Out</div>
-                      <div className="text-sm font-bold text-[#0F172A] dark:text-white mt-1 tabular-nums">
-                        {selectedDay.punchOutTime || '—'}
+
+                    <div className="app-subcard p-3 text-xs space-y-1">
+                      <div className="text-[11px] font-medium text-[#64748B]">Assigned Task</div>
+                      <div className="font-semibold text-[#0F172A] dark:text-white">
+                        {selectedDayDpr?.assigned_task || '-'}
                       </div>
                     </div>
-                    <div className="app-subcard p-3 text-center">
-                      <div className="text-[11px] font-medium text-[#64748B]">Working Hours</div>
-                      <div className="text-sm font-bold text-[#2563EB] mt-1 tabular-nums">
-                        {Number(selectedDay.workingHours || 0).toFixed(2)}h
+
+                    <div className="app-subcard p-3 text-xs space-y-1">
+                      <div className="text-[11px] font-medium text-[#64748B]">Work Description</div>
+                      <div className="text-[#334155] dark:text-[#E2E8F0] whitespace-pre-wrap leading-relaxed">
+                        {selectedDayDpr?.work_description || '-'}
                       </div>
                     </div>
                   </div>

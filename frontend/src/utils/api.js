@@ -101,6 +101,8 @@ export async function setRuntimeApiBase(nextUrl) {
 
 const API_BASE = getApiBase();
 
+const REFRESH_TOKEN_KEY = 'attendflow-refresh-token';
+
 export function getToken() {
   return localStorage.getItem('attendflow-token');
 }
@@ -108,6 +110,67 @@ export function getToken() {
 export function setToken(token) {
   if (token) localStorage.setItem('attendflow-token', token);
   else localStorage.removeItem('attendflow-token');
+}
+
+export function getRefreshToken() {
+  try {
+    return localStorage.getItem(REFRESH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setRefreshToken(token) {
+  try {
+    if (token) localStorage.setItem(REFRESH_TOKEN_KEY, token);
+    else localStorage.removeItem(REFRESH_TOKEN_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+let pendingRefreshPromise = null;
+
+export async function refreshAuthSession() {
+  if (pendingRefreshPromise) return pendingRefreshPromise;
+  const rt = getRefreshToken();
+  if (!rt) return null;
+
+  pendingRefreshPromise = (async () => {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 6000) : null;
+    try {
+      const base = getApiBase();
+      const res = await fetch(`${base}/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: rt }),
+        signal: controller?.signal,
+      });
+      if (res.status === 401 || res.status === 403) {
+        // Server explicitly rejected/revoked the refresh token
+        setToken(null);
+        setRefreshToken(null);
+        return { revoked: true };
+      }
+      if (!res.ok) {
+        // Transient server error — keep tokens so user is NOT logged out
+        return { networkError: true, status: res.status };
+      }
+      const data = await res.json();
+      if (data?.token) setToken(data.token);
+      if (data?.refreshToken) setRefreshToken(data.refreshToken);
+      return data;
+    } catch {
+      // Network timeout / offline — keep tokens so persistent login survives outages!
+      return { networkError: true };
+    } finally {
+      if (timer) clearTimeout(timer);
+      pendingRefreshPromise = null;
+    }
+  })();
+
+  return pendingRefreshPromise;
 }
 
 export function classifyConnectionError(err, baseUrl) {
@@ -315,8 +378,19 @@ export async function apiRequest(path, options = {}) {
     const durationMs = Date.now() - startMs;
 
     if (res.status === 401) {
-      setToken(null);
-      if (!options.suppressSessionExpiredEvent && !String(path || '').startsWith('/auth/login')) {
+      const isAuthPath =
+        String(path || '').startsWith('/auth/login') ||
+        String(path || '').startsWith('/auth/refresh');
+      if (!isAuthPath && !options._refreshRetried && !options.skipAutoRefresh && getRefreshToken()) {
+        const refreshed = await refreshAuthSession();
+        if (refreshed?.token) {
+          return apiRequest(path, { ...options, _refreshRetried: true });
+        }
+      }
+      if (!options.skipAutoRefresh) {
+        setToken(null);
+      }
+      if (!options.suppressSessionExpiredEvent && !isAuthPath) {
         notifySessionExpired({ status: 401, code: 'SESSION_EXPIRED', path });
       }
     }
