@@ -32,6 +32,8 @@ const EMPTY_FORM = {
   ps_number: '',
   password: '',
   designation: '',
+  contact_number: '',
+  emergency_contact_number: '',
   department_name: '',
   assigned_project_id: '',
   contractor_name: '',
@@ -137,6 +139,8 @@ export default function UserManagementPage({ navContext }) {
       ps_number: u.ps_number,
       password: '',
       designation: u.designation,
+      contact_number: u.contact_number || '',
+      emergency_contact_number: u.emergency_contact_number || '',
       department_name: u.department_name || '',
       assigned_project_id: u.assigned_project_id ? String(u.assigned_project_id) : '',
       contractor_name: userContractor,
@@ -678,6 +682,26 @@ export default function UserManagementPage({ navContext }) {
               <div>
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Designation *</label>
                 <input required value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} className="saas-input" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Contact Number</label>
+                <input
+                  type="tel"
+                  value={form.contact_number}
+                  onChange={(e) => setForm({ ...form, contact_number: e.target.value })}
+                  placeholder="e.g. +91 98765 43210"
+                  className="saas-input"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Emergency Contact Number</label>
+                <input
+                  type="tel"
+                  value={form.emergency_contact_number}
+                  onChange={(e) => setForm({ ...form, emergency_contact_number: e.target.value })}
+                  placeholder="e.g. +91 98765 00000"
+                  className="saas-input"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-[#0F172A] mb-1.5">Department *</label>

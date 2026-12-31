@@ -130,6 +130,8 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
   const personalMonthTrend = charts.personalMonthTrend || [];
   const statusBreakdown = charts.statusBreakdown || [];
   const totalApplicableDays = Number(charts.totalApplicableDays ?? statusBreakdown.reduce((acc, item) => acc + Number(item.value || 0), 0));
+  const totalMonthlyWorkingDays = Number(charts.totalWorkingDays ?? stats.totalWorkingDays ?? 0);
+  const selectedMonthPct = Math.min(100, Math.max(0, Number(Number(charts.selectedMonthPct ?? stats.monthlyAttendancePct ?? 0).toFixed(2))));
   const activeMonthLabel = (() => {
     const m = charts.selectedMonth || selectedMonth;
     const [yy, mm] = String(m || '').split('-').map(Number);
@@ -137,16 +139,17 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
     return new Date(yy, mm - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   })();
 
-  const monthlyPct = Math.min(100, Math.max(0, Math.round(stats.monthlyAttendancePct || 0)));
+  const monthlyPct = Math.min(100, Math.max(0, Number(Number(stats.monthlyAttendancePct || 0).toFixed(2))));
   const radialData = [
     { name: 'Attendance', value: monthlyPct },
-    { name: 'Remaining', value: Math.max(0, 100 - monthlyPct) },
+    { name: 'Remaining', value: Math.max(0, Number((100 - monthlyPct).toFixed(2))) },
   ];
 
   const kpiCards = [
     {
       label: 'Attendance %',
-      value: Math.round(stats.attendancePercentage || 0),
+      value: Number(Number(stats.attendancePercentage || 0).toFixed(2)),
+      decimals: 2,
       suffix: '%',
       icon: Percent,
       iconBg: 'bg-blue-50 text-[#2563EB] border-blue-200/70',
@@ -284,7 +287,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
               <div className="min-w-0">
                 <div className="text-xs font-medium text-[#64748B] truncate">{c.label}</div>
                 <div className="text-2xl sm:text-3xl font-bold text-[#0F172A] mt-1.5 tabular-nums">
-                  <AnimatedCounter value={c.value} suffix={c.suffix || ''} />
+                  <AnimatedCounter value={c.value} suffix={c.suffix || ''} decimals={c.decimals || 0} />
                 </div>
               </div>
               <div
@@ -304,7 +307,7 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
             <div className="min-w-0">
               <h2 className="text-base font-semibold text-[#0F172A]">Personal Attendance Analytics</h2>
               <p className="text-xs text-[#64748B] mt-0.5">
-                {activeMonthLabel} · Daily Present &amp; Absent trend ({totalApplicableDays} applicable working day{totalApplicableDays === 1 ? '' : 's'})
+                {activeMonthLabel} · {totalMonthlyWorkingDays} working day{totalMonthlyWorkingDays === 1 ? '' : 's'} · Coverage: {selectedMonthPct.toFixed(2)}%
               </p>
             </div>
             <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
@@ -423,8 +426,10 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
               </PieChart>
             </ChartContainer>
             <div className="absolute inset-0 flex flex-col items-center justify-center pt-3 pointer-events-none">
-              <span className="text-2xl font-bold text-[#0F172A] tabular-nums">{monthlyPct}%</span>
-              <span className="text-[11px] text-[#64748B]">Current Month</span>
+              <span className="text-2xl font-bold text-[#0F172A] tabular-nums">{monthlyPct.toFixed(2)}%</span>
+              <span className="text-[11px] text-[#64748B]">
+                {stats.presentDays || 0} / {stats.totalWorkingDays || 0} Working Days
+              </span>
             </div>
           </div>
 

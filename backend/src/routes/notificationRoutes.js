@@ -53,8 +53,10 @@ router.get('/summary', async (req, res, next) => {
       [uid]
     );
 
+    // Count ONLY genuine unread messages + active started meeting invitations
+    // (Do NOT inflate the unread badge with every ongoing incomplete task!)
     const communicationCount =
-      Number(msgRow?.cnt || 0) + Number(mtgRow?.cnt || 0) + Number(taskRow?.cnt || 0);
+      Number(msgRow?.cnt || 0) + Number(mtgRow?.cnt || 0);
 
     // 2. Leaves badge
     let leavesCount = 0;

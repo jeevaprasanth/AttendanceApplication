@@ -8,6 +8,15 @@ import {
   getWeeklyOffInfo,
   buildMonthlyCalendarAndStats,
 } from '../utils/attendanceCalendar.js';
+import {
+  DPR_EFFECTIVE_DATE,
+  getDprRuntimeConfig,
+  loadDprLookupByDate,
+  classifyEmployeeDprStatus,
+  classifyAllEmployeesForDate,
+  countMonthlyWorkingDays,
+  computeFullMonthAttendancePct,
+} from './dprAttendanceService.js';
 
 const router = express.Router();
 
@@ -156,18 +165,19 @@ function buildMonthlySummary(records) {
 
 router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), async (_req, res) => {
   try {
-    const [users, projects, departments, attendance, leaves, holidays] = await Promise.all([
+    const [users, projects, departments, leaves, holidays, dprCfg, dprByDate] = await Promise.all([
       store.getUsers(),
       store.getProjects(),
       store.getDepartments(),
-      store.getAttendance(),
       store.getLeaveRequests(),
       store.getHolidays(),
+      getDprRuntimeConfig(),
+      loadDprLookupByDate(DPR_EFFECTIVE_DATE),
     ]);
 
     const employees = users.filter((u) => u.role_name === 'USER' && u.user_status === 'Active');
-    const todayStr = formatLocalDate(new Date());
-    const attByDate = buildAttendanceLookup(attendance);
+    const todayStr = dprCfg.todayStr;
+    const isPastCutoff = dprCfg.isPastCutoff;
     const approvedLeaveMap = buildApprovedLeaveMap(leaves);
     const holidaySet = new Set(holidays.map((h) => toDateKey(h.holiday_date)).filter(Boolean));
 
@@ -178,108 +188,146 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
       return !getWeeklyOffInfo(y, m, d).isWeeklyOff;
     };
 
-    const recordedDates = [...attByDate.keys()].sort();
-    const activeDate = recordedDates.includes(todayStr)
-      ? todayStr
-      : recordedDates[recordedDates.length - 1] || todayStr;
-    const todayRows = attendance.filter((a) => toDateKey(a.attendance_date) === activeDate);
+    const activeDate = todayStr;
 
-    // Unified classification for activeDate (KPIs + Breakdown + Department stats ALL use this!)
-    const dayStats = classifyEmployeesForDate(activeDate, employees, attByDate, approvedLeaveMap);
-    const totalEmployees = dayStats.total;
+    // Unified DPR-ONLY classification for activeDate (effective 2026-12-29)
+    const dayStats = classifyAllEmployeesForDate({
+      dateStr: activeDate,
+      employees,
+      dprByDate,
+      approvedLeaveMap,
+      holidaySet,
+      todayStr,
+      isPastCutoff,
+    });
+    const totalEmployees = employees.length;
     const presentToday = dayStats.present;
     const absentToday = dayStats.absent;
+    const pendingToday = dayStats.pending;
     const onLeave = dayStats.onLeave;
     const attendancePercentage = dayStats.presentPct;
 
-    // 7-day trend (last 7 working/recorded dates up to activeDate)
-    const trendDateSet = new Set(recordedDates.filter((d) => d <= activeDate));
-    const [ay, am, ad] = activeDate.split('-').map(Number);
-    for (let offset = 0; offset < 14; offset += 1) {
-      const dt = new Date(ay, am - 1, ad - offset);
-      const dk = formatLocalDate(dt);
-      if (isWorkingDate(dk)) trendDateSet.add(dk);
+    // DPR-only trend from DPR_EFFECTIVE_DATE up to todayStr
+    const trendDates = [];
+    if (DPR_EFFECTIVE_DATE <= todayStr) {
+      const [sy, sm, sd] = DPR_EFFECTIVE_DATE.split('-').map(Number);
+      const [ey, em, ed] = todayStr.split('-').map(Number);
+      const cursor = new Date(sy, sm - 1, sd);
+      const endObj = new Date(ey, em - 1, ed);
+      while (cursor <= endObj) {
+        const dk = formatLocalDate(cursor);
+        if (isWorkingDate(dk) || dprByDate.has(dk)) trendDates.push(dk);
+        cursor.setDate(cursor.getDate() + 1);
+      }
     }
-    const recentDates = [...trendDateSet].sort().slice(-7);
+    const recentDates = trendDates.slice(-14);
     const trend = recentDates.map((d) => {
-      const st = classifyEmployeesForDate(d, employees, attByDate, approvedLeaveMap);
+      const st = classifyAllEmployeesForDate({
+        dateStr: d,
+        employees,
+        dprByDate,
+        approvedLeaveMap,
+        holidaySet,
+        todayStr,
+        isPastCutoff,
+      });
       return {
         date: d,
         present: st.present,
         absent: st.absent,
+        pending: st.pending,
         onLeave: st.onLeave,
-        total: st.total,
+        total: totalEmployees,
         presentPct: st.presentPct,
       };
     });
 
-    // Accurate Monthly Attendance Summary (counts every eligible working day per employee!)
+    // Monthly Attendance Summary strictly from DPR_EFFECTIVE_DATE (2026-12-29) onwards!
     const monthSet = new Set([activeDate.slice(0, 7)]);
-    for (const d of recordedDates) monthSet.add(d.slice(0, 7));
-    const monthsSorted = [...monthSet].sort().slice(-12);
+    for (const d of dprByDate.keys()) monthSet.add(d.slice(0, 7));
+    const monthsSorted = [...monthSet].filter((ym) => ym >= DPR_EFFECTIVE_DATE.slice(0, 7)).sort().slice(-12);
     const monthlyTrend = monthsSorted.map((ym) => {
       const [y, m] = ym.split('-').map(Number);
       const daysInMonth = new Date(y, m, 0).getDate();
       let present = 0;
       let absent = 0;
+      let pendingM = 0;
       let onLeaveM = 0;
-      let hours = 0;
-      let workingDays = 0;
+      const workingDays = countMonthlyWorkingDays({ monthStr: ym, holidaySet });
 
       for (let day = 1; day <= daysInMonth; day += 1) {
         const dk = `${y}-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        if (dk < DPR_EFFECTIVE_DATE) continue;
         if (dk > activeDate) break;
-        const hasLog = attByDate.has(dk);
-        if (!isWorkingDate(dk) && !hasLog) continue;
-        workingDays += 1;
-        const st = classifyEmployeesForDate(dk, employees, attByDate, approvedLeaveMap);
+        if (!isWorkingDate(dk) && !dprByDate.has(dk)) continue;
+        const st = classifyAllEmployeesForDate({
+          dateStr: dk,
+          employees,
+          dprByDate,
+          approvedLeaveMap,
+          holidaySet,
+          todayStr,
+          isPastCutoff,
+        });
         present += st.present;
         absent += st.absent;
+        pendingM += st.pending;
         onLeaveM += st.onLeave;
-        hours += st.hours;
       }
 
-      const totalSlots = present + absent + onLeaveM;
+      const finalizedSlots = present + absent + onLeaveM;
+      const totalMonthlySlots = employees.length * workingDays;
       return {
         month: ym,
         present,
         absent,
+        pending: pendingM,
         onLeave: onLeaveM,
-        totalSlots,
+        totalSlots: finalizedSlots,
+        totalMonthlySlots,
         workingDays,
-        hours: Number(hours.toFixed(1)),
-        attendancePct: roundPct(present, totalSlots),
+        hours: 0,
+        attendancePct: computeFullMonthAttendancePct(present, totalMonthlySlots),
       };
     });
 
     const currentMonth = activeDate.slice(0, 7);
     const currentMonthEntry = monthlyTrend.find((m) => m.month === currentMonth) || {
       attendancePct: 0,
+      workingDays: countMonthlyWorkingDays({ monthStr: currentMonth, holidaySet }),
       hours: 0,
       present: 0,
       absent: 0,
+      pending: 0,
       onLeave: 0,
       totalSlots: 0,
     };
 
-    // Attendance Breakdown strictly matches activeDate KPIs!
     const statusBreakdown = [
       { name: 'Present', value: presentToday, pct: dayStats.presentPct },
       { name: 'Absent', value: absentToday, pct: dayStats.absentPct },
       { name: 'On Leave', value: onLeave, pct: dayStats.leavePct },
     ];
 
-    // Department Attendance for activeDate (consistent denominator = dept applicable employees)
     const departmentStats = departments
       .filter((dept) => employees.some((e) => e.department_id === dept.id))
       .map((dept) => {
         const deptEmps = employees.filter((e) => e.department_id === dept.id);
-        const st = classifyEmployeesForDate(activeDate, deptEmps, attByDate, approvedLeaveMap);
+        const st = classifyAllEmployeesForDate({
+          dateStr: activeDate,
+          employees: deptEmps,
+          dprByDate,
+          approvedLeaveMap,
+          holidaySet,
+          todayStr,
+          isPastCutoff,
+        });
         return {
           department: dept.name,
-          employees: st.total,
+          employees: deptEmps.length,
           present: st.present,
           absent: st.absent,
+          pending: st.pending,
           onLeave: st.onLeave,
           attendancePct: st.presentPct,
           absentPct: st.absentPct,
@@ -288,7 +336,6 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
       })
       .sort((a, b) => b.employees - a.employees || a.department.localeCompare(b.department));
 
-    // Project-wise Staffing (supports multi-project assignments, deduplicated per project!)
     const projectStats = projects
       .map((p) => {
         const pid = Number(p.id);
@@ -311,42 +358,31 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
       })
       .sort((a, b) => b.members - a.members || String(a.name).localeCompare(String(b.name)));
 
-    // Company-wide recent activity feed
-    const recentActivity = [
-      ...attendance.slice(0, 6).map((a) => ({
-        id: `att-${a.id}`,
-        date: a.attendance_date,
-        title: `${a.employee_name} (${a.ps_number})`,
-        detail: a.punch_out_time
-          ? `Checked out at ${a.punch_out_time} (${Number(a.total_working_hours || 0).toFixed(2)}h)`
-          : a.punch_in_time
-          ? `Checked in at ${a.punch_in_time}`
-          : `Status: ${a.attendance_status}`,
-        status: normalizeAttendanceStatus(a.attendance_status),
-      })),
-      ...leaves.slice(0, 4).map((l) => ({
+    const recentActivity = leaves
+      .slice(0, 6)
+      .map((l) => ({
         id: `lv-${l.id}`,
         date: l.start_date,
         title: `${l.employee_name} — ${l.leave_type}`,
         detail: `${l.start_date} → ${l.end_date} (${l.days_count}d)`,
         status: l.status,
-      })),
-    ]
-      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-      .slice(0, 6);
+      }));
 
     res.json({
       activeDate,
       currentMonth,
+      dprEffectiveDate: DPR_EFFECTIVE_DATE,
       summary: {
         totalEmployees,
         presentToday,
         absentToday,
+        pendingToday,
         onLeave,
         totalProjects: projects.length,
+        totalWorkingDays: currentMonthEntry.workingDays,
         attendancePercentage,
         monthlyAttendancePct: currentMonthEntry.attendancePct,
-        monthlyHours: currentMonthEntry.hours,
+        monthlyHours: 0,
       },
       charts: {
         trend,
@@ -357,8 +393,8 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
       },
       pendingLeaves: leaves.filter((l) => l.status === 'Pending').slice(0, 6),
       recentActivity,
-      todayAttendance: todayRows.map(sanitizeDashboardAttendanceRow),
-      recentAttendance: attendance.slice(0, 12).map(sanitizeDashboardAttendanceRow),
+      todayAttendance: [],
+      recentAttendance: [],
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -367,123 +403,74 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
 
 router.get('/user', requireAuth, requirePasswordChanged, async (req, res) => {
   try {
-    const todayStr = formatLocalDate(new Date());
+    const uid = Number(req.user.id);
+    const [myLeaves, holidays, dprCfg, dprByDate] = await Promise.all([
+      store.getLeaveRequests({ userId: uid }),
+      store.getHolidays(),
+      getDprRuntimeConfig(),
+      loadDprLookupByDate(DPR_EFFECTIVE_DATE),
+    ]);
+
+    const todayStr = dprCfg.todayStr;
+    const isPastCutoff = dprCfg.isPastCutoff;
     const requestedMonth = String(req.query?.month || '').trim();
     const selectedMonth = /^\d{4}-\d{2}$/.test(requestedMonth)
       ? requestedMonth
       : todayStr.slice(0, 7);
 
-    const [myAttendance, myLeaves, holidays, authorizedProjectInfo] = await Promise.all([
-      store.getAttendance({ userId: req.user.id }),
-      store.getLeaveRequests({ userId: req.user.id }),
-      store.getHolidays(),
-      store.getAuthorizedPunchProjects(),
-    ]);
-
-    const todayRecord = myAttendance.find((a) => a.attendance_date === todayStr) || null;
     const upcomingHolidays = holidays.filter((h) => h.holiday_date >= todayStr).slice(0, 5);
+    const approvedLeaveMap = buildApprovedLeaveMap(myLeaves);
+    const holidaySet = new Set(holidays.map((h) => toDateKey(h.holiday_date)).filter(Boolean));
 
-    const presentDays = myAttendance.filter((a) => isAttendedStatus(a.attendance_status)).length;
-    const totalHours = Number(
-      myAttendance.reduce((s, a) => s + Number(a.total_working_hours || 0), 0).toFixed(2)
-    );
+    const computeMonthStats = (monthStr) => {
+      const [yy, mm] = monthStr.split('-').map(Number);
+      const daysInMonth = new Date(yy, mm, 0).getDate();
+      const trendRows = [];
+      let present = 0;
+      let absent = 0;
+      let onLeave = 0;
+      let pending = 0;
+
+      for (let day = 1; day <= daysInMonth; day += 1) {
+        const dk = `${yy}-${String(mm).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const st = classifyEmployeeDprStatus({
+          dateStr: dk,
+          userId: uid,
+          dprByDate,
+          approvedLeaveMap,
+          holidaySet,
+          todayStr,
+          isPastCutoff,
+        });
+        if (st === 'Present') {
+          present += 1;
+          trendRows.push({ date: dk, label: dk.slice(5), present: 1, absent: 0, onLeave: 0, status: 'Present' });
+        } else if (st === 'Absent') {
+          absent += 1;
+          trendRows.push({ date: dk, label: dk.slice(5), present: 0, absent: 1, onLeave: 0, status: 'Absent' });
+        } else if (st === 'On Leave') {
+          onLeave += 1;
+          trendRows.push({ date: dk, label: dk.slice(5), present: 0, absent: 0, onLeave: 1, status: 'On Leave' });
+        } else if (st === 'Pending') {
+          pending += 1;
+        }
+      }
+
+      const finalized = present + absent + onLeave;
+      const totalWorkingDays = countMonthlyWorkingDays({ monthStr, holidaySet });
+      const pct = computeFullMonthAttendancePct(present, totalWorkingDays);
+      return { present, absent, onLeave, pending, finalized, totalWorkingDays, pct, trendRows };
+    };
 
     const currentMonth = todayStr.slice(0, 7);
-    const monthCalendar = buildMonthlyCalendarAndStats({
-      monthStr: currentMonth,
-      employee: req.user,
-      attendanceRecords: myAttendance,
-      leaveRequests: myLeaves,
-      holidays,
-      todayStr,
-    });
-    const monthlyAttendancePct = monthCalendar.summary.attendancePercentage;
-    const attendancePercentage =
-      monthCalendar.summary.totalWorkingDays > 0
-        ? monthlyAttendancePct
-        : myAttendance.length > 0
-        ? Number(((presentDays / myAttendance.length) * 100).toFixed(1))
-        : 0;
-    const monthlyHours = monthCalendar.summary.totalHours;
-
-    // Consistent month-wise data for BOTH Personal Attendance Analytics & My Status Breakdown
-    const selectedCalendar =
-      selectedMonth === currentMonth
-        ? monthCalendar
-        : buildMonthlyCalendarAndStats({
-            monthStr: selectedMonth,
-            employee: req.user,
-            attendanceRecords: myAttendance,
-            leaveRequests: myLeaves,
-            holidays,
-            todayStr,
-          });
-
-    // Only include completed/eligible working days (present | absent | leave); excludes weekends, holidays, future dates & pre-joining dates
-    const eligibleDays = (selectedCalendar.days || []).filter(
-      (d) => d.category === 'present' || d.category === 'absent' || d.category === 'leave'
-    );
-
-    const personalMonthTrend = eligibleDays.map((d) => ({
-      date: d.date,
-      label: d.date.slice(5),
-      present: d.category === 'present' ? 1 : 0,
-      absent: d.category === 'absent' ? 1 : 0,
-      onLeave: d.category === 'leave' ? 1 : 0,
-      status: d.statusLabel,
-    }));
-
-    let monthPresentCount = 0;
-    let monthAbsentCount = 0;
-    let monthLeaveCount = 0;
-    for (const d of eligibleDays) {
-      if (d.category === 'present') monthPresentCount += 1;
-      else if (d.category === 'absent') monthAbsentCount += 1;
-      else if (d.category === 'leave') monthLeaveCount += 1;
-    }
-    const totalApplicableDays = monthPresentCount + monthAbsentCount + monthLeaveCount;
+    const curStats = computeMonthStats(currentMonth);
+    const selStats = selectedMonth === currentMonth ? curStats : computeMonthStats(selectedMonth);
 
     const statusBreakdown = [
-      { name: 'Present', value: monthPresentCount, pct: roundPct(monthPresentCount, totalApplicableDays) },
-      { name: 'Absent', value: monthAbsentCount, pct: roundPct(monthAbsentCount, totalApplicableDays) },
-      { name: 'On Leave', value: monthLeaveCount, pct: roundPct(monthLeaveCount, totalApplicableDays) },
+      { name: 'Present', value: selStats.present, pct: roundPct(selStats.present, selStats.finalized) },
+      { name: 'Absent', value: selStats.absent, pct: roundPct(selStats.absent, selStats.finalized) },
+      { name: 'On Leave', value: selStats.onLeave, pct: roundPct(selStats.onLeave, selStats.finalized) },
     ];
-
-    const trend = [...myAttendance]
-      .sort((a, b) => String(a.attendance_date).localeCompare(String(b.attendance_date)))
-      .slice(-10)
-      .map((a) => ({
-        date: String(a.attendance_date).slice(5),
-        hours: Number(Number(a.total_working_hours || 0).toFixed(2)),
-        present: isAttendedStatus(a.attendance_status) ? 1 : 0,
-      }));
-
-    const monthlyTrend = buildMonthlySummary(myAttendance);
-
-    const recentActivity = [
-      ...myAttendance.slice(0, 6).map((r) => ({
-        id: `att-${r.id}`,
-        date: r.attendance_date,
-        title: r.punch_out_time
-          ? `Shift logged (${Number(r.total_working_hours || 0).toFixed(2)}h)`
-          : r.punch_in_time
-          ? `Punched in at ${r.punch_in_time}`
-          : `Status: ${r.attendance_status}`,
-        detail: r.punch_in_time
-          ? `${r.punch_in_time}${r.punch_out_time ? ` → ${r.punch_out_time}` : ''}`
-          : r.attendance_date,
-        status: normalizeAttendanceStatus(r.attendance_status),
-      })),
-      ...myLeaves.slice(0, 4).map((l) => ({
-        id: `lv-${l.id}`,
-        date: l.start_date,
-        title: `${l.leave_type} (${l.days_count}d)`,
-        detail: `${l.start_date} → ${l.end_date}`,
-        status: l.status,
-      })),
-    ]
-      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-      .slice(0, 6);
 
     const leaveHistory = myLeaves
       .map((l) => ({
@@ -502,32 +489,37 @@ router.get('/user', requireAuth, requirePasswordChanged, async (req, res) => {
     res.json({
       employee: req.user,
       todayDate: todayStr,
+      dprEffectiveDate: DPR_EFFECTIVE_DATE,
       serverTimestamp: Date.now(),
-      todayAttendance: sanitizeDashboardAttendanceRow(todayRecord),
-      authorizedProjects: authorizedProjectInfo.projects,
-      authorizedProjectsMode: authorizedProjectInfo.mode,
+      todayAttendance: null,
+      authorizedProjects: [],
+      authorizedProjectsMode: 'all',
       stats: {
-        presentDays,
-        absentDays: monthAbsentCount,
-        totalHours,
-        totalRecords: myAttendance.length,
-        attendancePercentage,
-        monthlyAttendancePct,
-        monthlyHours,
+        presentDays: curStats.present,
+        absentDays: curStats.absent,
+        pendingDays: curStats.pending,
+        totalHours: 0,
+        totalRecords: curStats.finalized,
+        totalWorkingDays: curStats.totalWorkingDays,
+        attendancePercentage: curStats.pct,
+        monthlyAttendancePct: curStats.pct,
+        monthlyHours: 0,
         pendingLeaves: myLeaves.filter((l) => l.status === 'Pending').length,
         approvedLeaves: myLeaves.filter((l) => l.status === 'Approved').length,
       },
       charts: {
-        trend,
-        monthlyTrend,
-        personalMonthTrend,
+        trend: selStats.trendRows,
+        monthlyTrend: [],
+        personalMonthTrend: selStats.trendRows,
         statusBreakdown,
         selectedMonth,
-        totalApplicableDays,
+        totalApplicableDays: selStats.finalized,
+        totalWorkingDays: selStats.totalWorkingDays,
+        selectedMonthPct: selStats.pct,
       },
-      recentActivity,
+      recentActivity: [],
       leaveHistory,
-      recentAttendance: myAttendance.slice(0, 10).map(sanitizeDashboardAttendanceRow),
+      recentAttendance: [],
       leaveBalance: {
         casual: req.user.leave_balance_casual,
         sick: req.user.leave_balance_sick,

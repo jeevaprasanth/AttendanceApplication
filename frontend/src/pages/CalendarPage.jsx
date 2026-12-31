@@ -80,6 +80,11 @@ const CELL_STYLES = {
     dot: 'bg-slate-300 dark:bg-[#475569]',
     text: 'text-[#64748B] dark:text-[#A8B6CC]',
   },
+  pending: {
+    box: 'border-orange-300 bg-gradient-to-br from-orange-50 to-amber-100/60 hover:border-orange-400 dark:border-orange-500/40 dark:from-orange-500/18 dark:to-orange-500/8 dark:hover:border-orange-400/70',
+    dot: 'bg-orange-500 dark:bg-orange-400',
+    text: 'text-orange-800 dark:text-orange-300',
+  },
 };
 
 function normalizeCategory(raw) {
@@ -643,6 +648,7 @@ export default function CalendarPage({ navContext }) {
                     else if (hasCompanyHoliday) cellCategory = 'holiday';
                     else if (hasGujaratHoliday) cellCategory = 'gujarat_holiday';
                     else if (c.present > 0) cellCategory = 'present';
+                    else if (c.pendingCount > 0 || dayObj.pendingCount > 0) cellCategory = 'pending';
                     else if (c.approvedLeave > 0) cellCategory = 'leave';
                     else if (c.absent > 0) cellCategory = 'absent';
 

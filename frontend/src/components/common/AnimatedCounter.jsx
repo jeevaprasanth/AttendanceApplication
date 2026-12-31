@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 
-export default function AnimatedCounter({ value, duration = 650, suffix = '' }) {
+export default function AnimatedCounter({ value, duration = 650, suffix = '', decimals = 0 }) {
   const target = Number(value) || 0;
   const [display, setDisplay] = useState(0);
 
@@ -13,7 +13,8 @@ export default function AnimatedCounter({ value, duration = 650, suffix = '' }) 
       const elapsed = now - start;
       const progress = Math.min(elapsed / duration, 1);
       const eased = 1 - Math.pow(1 - progress, 3);
-      const current = Math.round(initial + (target - initial) * eased);
+      const raw = initial + (target - initial) * eased;
+      const current = decimals > 0 ? Number(raw.toFixed(decimals)) : Math.round(raw);
       setDisplay(current);
       if (progress < 1) {
         rafId = requestAnimationFrame(tick);
@@ -22,11 +23,15 @@ export default function AnimatedCounter({ value, duration = 650, suffix = '' }) 
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [target, duration]);
+  }, [target, duration, decimals]);
+
+  const formatted = decimals > 0
+    ? display.toFixed(decimals)
+    : display.toLocaleString();
 
   return (
     <span>
-      {display.toLocaleString()}
+      {formatted}
       {suffix}
     </span>
   );

@@ -25,6 +25,8 @@ function mapUserRow(r, assignedProjects = []) {
     must_change_password: Boolean(r.MustChangePassword),
     email: r.Email,
     mobile_number: r.MobileNumber,
+    contact_number: r.ContactNumber || r.MobileNumber || '',
+    emergency_contact_number: r.EmergencyContactNumber || '',
     designation: r.Designation,
     department_id: r.DepartmentId,
     assigned_project_id: r.ProjectId,
@@ -63,7 +65,7 @@ function mapUserRow(r, assignedProjects = []) {
 const USER_SELECT_COLUMNS = `
   SELECT
     u.Id, u.EmployeeName, u.PSNumber, u.Username, u.PasswordHash, u.MustChangePassword,
-    u.Email, u.MobileNumber, u.Designation, u.DepartmentId, u.ProjectId, u.CurrentProjectId, u.RoleId,
+    u.Email, u.MobileNumber, u.ContactNumber, u.EmergencyContactNumber, u.Designation, u.DepartmentId, u.ProjectId, u.CurrentProjectId, u.RoleId,
     u.ReportingManager, u.ReportingManagerId, u.ReportingManagerDesignation, u.ContractorName, u.ProfileImageUrl,
     u.JoiningDate, u.EmploymentType, u.WorkLocation, u.Status, u.CasualLeaveBalance, u.SickLeaveBalance,
     u.EarnedLeaveBalance, u.MonthlyLeaveEntitlement, u.MenstrualLeaveBalance, u.OptionalLeaveBalance, u.CarryForwardLeave,
@@ -349,11 +351,11 @@ export const store = {
       const [res] = await conn.query(
         `INSERT INTO users (
           EmployeeName, PSNumber, Username, PasswordHash, MustChangePassword,
-          Email, MobileNumber, Designation, DepartmentId, ProjectId, RoleId,
+          Email, MobileNumber, ContactNumber, EmergencyContactNumber, Designation, DepartmentId, ProjectId, RoleId,
           ReportingManager, ReportingManagerId, ReportingManagerDesignation, ContractorName, JoiningDate, EmploymentType, WorkLocation, Status,
           CasualLeaveBalance, SickLeaveBalance, EarnedLeaveBalance,
           MonthlyLeaveEntitlement, MenstrualLeaveBalance, OptionalLeaveBalance, CarryForwardLeave, ProfileImageUrl, AuthProvider
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'LOCAL')`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'LOCAL')`,
         [
           payload.employee_name,
           payload.ps_number,
@@ -362,6 +364,8 @@ export const store = {
           payload.must_change_password ? 1 : 0,
           payload.email || null,
           payload.mobile_number || null,
+          payload.contact_number || null,
+          payload.emergency_contact_number || null,
           payload.designation,
           resolvedDepartmentId,
           primaryProjId,
@@ -413,6 +417,8 @@ export const store = {
         contractor_name: 'ContractorName',
         email: 'Email',
         mobile_number: 'MobileNumber',
+        contact_number: 'ContactNumber',
+        emergency_contact_number: 'EmergencyContactNumber',
         joining_date: 'JoiningDate',
         employment_type: 'EmploymentType',
         work_location: 'WorkLocation',

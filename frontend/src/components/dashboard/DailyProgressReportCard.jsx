@@ -50,6 +50,7 @@ const STATUS_BADGE = {
 };
 
 const DEFAULT_PROJECT_STATUSES = ['Not Started', 'In Progress', 'Completed', 'On Hold'];
+const TODAY_TASK_STATUSES = ['Not Started', 'Accepted', 'In Progress', 'On Hold', 'Completed'];
 
 const PROJECT_STATUS_STYLES = {
   'Not Started': 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
@@ -74,6 +75,7 @@ export default function DailyProgressReportCard({ onSubmitted }) {
   const [selectedProjectId, setSelectedProjectId] = useState('');
   const [projectStatus, setProjectStatus] = useState('');
   const [selectedActivityId, setSelectedActivityId] = useState('');
+  const [todayTaskStatus, setTodayTaskStatus] = useState('');
   const [selectedTaskIds, setSelectedTaskIds] = useState([]);
   const [description, setDescription] = useState('');
 
@@ -139,6 +141,7 @@ export default function DailyProgressReportCard({ onSubmitted }) {
           project_id: selectedProjectId ? Number(selectedProjectId) : null,
           activity_id: selectedActivityId ? Number(selectedActivityId) : null,
           project_status: projectStatus,
+          today_task_status: todayTaskStatus || null,
         },
       });
       showToast(res?.message || 'DPR Submitted Successfully', 'success');
@@ -147,6 +150,7 @@ export default function DailyProgressReportCard({ onSubmitted }) {
       setSelectedProjectId('');
       setProjectStatus('');
       setSelectedActivityId('');
+      setTodayTaskStatus('');
       await loadToday();
       await refreshUser?.().catch(() => {});
       onSubmitted?.();
@@ -274,8 +278,8 @@ export default function DailyProgressReportCard({ onSubmitted }) {
         </div>
       ) : canSubmit ? (
         <form onSubmit={handleSubmit} className="space-y-4 w-full">
-          {/* Balanced 3-Column Row: Project | Project Status | Activity */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 w-full">
+          {/* Balanced 4-Column Row: Project | Project Status | Activity | Today's Task Status */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full">
             <div className="space-y-1.5">
               <label htmlFor="dpr-project" className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-1.5">
                 <Briefcase className="w-3.5 h-3.5 text-[#2563EB]" />
@@ -340,6 +344,26 @@ export default function DailyProgressReportCard({ onSubmitted }) {
                 {activities.map((a) => (
                   <option key={a.id} value={String(a.id)}>
                     {a.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="dpr-today-task-status" className="text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-1.5">
+                <ClipboardCheck className="w-3.5 h-3.5 text-[#2563EB]" />
+                Today&apos;s Task Status
+              </label>
+              <select
+                id="dpr-today-task-status"
+                value={todayTaskStatus}
+                onChange={(e) => setTodayTaskStatus(e.target.value)}
+                className="saas-input w-full h-10 text-xs font-medium"
+              >
+                <option value="">-- Select Task Status --</option>
+                {TODAY_TASK_STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
                   </option>
                 ))}
               </select>

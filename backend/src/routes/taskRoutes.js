@@ -19,7 +19,7 @@ const ALLOWED_EXTS = new Set([
 ]);
 
 const VALID_PRIORITIES = new Set(['Low', 'Medium', 'High', 'Urgent']);
-const VALID_STATUSES = new Set(['Not Started', 'In Progress', 'Completed', 'On Hold']);
+const VALID_STATUSES = new Set(['Not Started', 'Accepted', 'In Progress', 'Completed', 'On Hold']);
 
 function getMonthFolder() {
   const now = new Date();
@@ -545,15 +545,15 @@ router.post('/', upload.single('attachment'), async (req, res, next) => {
   }
 });
 
-// PATCH /api/communication/tasks/:taskId  (creator or Admin only)
+// PATCH /api/communication/tasks/:taskId  (STRICT CREATOR-ONLY edit)
 router.patch('/:taskId', async (req, res, next) => {
   try {
     const uid = Number(req.user.id);
     const taskId = Number(req.params.taskId);
     const [[task]] = await getPool().query('SELECT * FROM chat_tasks WHERE id = ? LIMIT 1', [taskId]);
     if (!task) return res.status(404).json({ error: 'Task not found.' });
-    if (Number(task.created_by) !== uid && !isAdminUser(req.user)) {
-      return res.status(403).json({ error: 'Only the task creator or Admin can edit this task.' });
+    if (Number(task.created_by) !== uid) {
+      return res.status(403).json({ error: 'Only the original task creator can edit this task.' });
     }
 
     const title = req.body.title !== undefined ? String(req.body.title).trim() : task.title;
@@ -566,7 +566,85 @@ router.patch('/:taskId', async (req, res, next) => {
       `UPDATE chat_tasks SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ? WHERE id = ?`,
       [title, description, priority, startDate, dueDate, taskId]
     );
+
+    const [assignees] = await getPool().query('SELECT assignee_user_id FROM chat_task_assignments WHERE task_id = ?', [taskId]);
+    for (const a of assignees) {
+      emitToUser(Number(a.assignee_user_id), 'comm:task_updated', {
+        taskId, title, updatedBy: req.user.employee_name,
+      });
+    }
+    emitAppSync({ scope: 'org-tree', userIds: [uid, ...assignees.map((a) => Number(a.assignee_user_id))] });
     res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/communication/tasks/:taskId (STRICT CREATOR-ONLY delete; preserves historical DPR records)
+router.delete('/:taskId', async (req, res, next) => {
+  try {
+    const uid = Number(req.user.id);
+    const taskId = Number(req.params.taskId);
+    const [[task]] = await getPool().query('SELECT * FROM chat_tasks WHERE id = ? LIMIT 1', [taskId]);
+    if (!task) return res.status(404).json({ error: 'Task not found.' });
+    if (Number(task.created_by) !== uid) {
+      return res.status(403).json({ error: 'Only the original task creator can delete this task.' });
+    }
+
+    const [assignees] = await getPool().query('SELECT assignee_user_id FROM chat_task_assignments WHERE task_id = ?', [taskId]);
+    const assigneeIds = assignees.map((a) => Number(a.assignee_user_id));
+
+    await getPool().query('DELETE FROM chat_task_assignments WHERE task_id = ?', [taskId]);
+    await getPool().query('DELETE FROM chat_tasks WHERE id = ?', [taskId]);
+
+    for (const aid of assigneeIds) {
+      emitToUser(aid, 'comm:task_updated', {
+        taskId, title: task.title, deleted: true, updatedBy: req.user.employee_name,
+      });
+    }
+    emitAppSync({ scope: 'org-tree', userIds: [uid, ...assigneeIds] });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// POST /api/communication/tasks/assignments/:assignmentId/accept (ASSIGNEE-ONLY acceptance workflow)
+router.post('/assignments/:assignmentId/accept', async (req, res, next) => {
+  try {
+    const uid = Number(req.user.id);
+    const assignmentId = Number(req.params.assignmentId);
+    const [[row]] = await getPool().query(
+      `SELECT a.*, t.created_by, t.title
+       FROM chat_task_assignments a
+       JOIN chat_tasks t ON t.id = a.task_id
+       WHERE a.id = ? LIMIT 1`,
+      [assignmentId]
+    );
+    if (!row) return res.status(404).json({ error: 'Task assignment not found.' });
+    if (Number(row.assignee_user_id) !== uid) {
+      return res.status(403).json({ error: 'Only the assigned employee can accept this task.' });
+    }
+    if (row.accepted_at || row.status === 'Accepted') {
+      return res.json({ ok: true, status: row.status, alreadyAccepted: true });
+    }
+
+    await getPool().query(
+      "UPDATE chat_task_assignments SET status = 'Accepted', accepted_at = NOW() WHERE id = ?",
+      [assignmentId]
+    );
+    emitToUser(Number(row.created_by), 'comm:notification', {
+      id: `task-acc-${assignmentId}`,
+      kind: 'task',
+      title: `Task Accepted: ${row.title}`,
+      body: `${req.user.employee_name || 'Employee'} accepted the assigned task.`,
+      taskId: row.task_id,
+    });
+    emitToUser(Number(row.created_by), 'comm:task_updated', {
+      taskId: row.task_id, assignmentId, title: row.title, status: 'Accepted', updatedBy: req.user.employee_name,
+    });
+    emitAppSync({ scope: 'org-tree', userIds: [uid, Number(row.created_by)] });
+    res.json({ ok: true, status: 'Accepted', accepted_at: new Date().toISOString() });
   } catch (err) {
     next(err);
   }

@@ -12,6 +12,14 @@ import {
   buildAllUsersMonthlyCalendar,
 } from '../utils/attendanceCalendar.js';
 import { getGujaratHolidaysForYear } from '../config/gujaratHolidays.js';
+import {
+  DPR_EFFECTIVE_DATE,
+  toDateKey,
+  getDprRuntimeConfig,
+  loadDprLookupByDate,
+  countMonthlyWorkingDays,
+  computeFullMonthAttendancePct,
+} from './dprAttendanceService.js';
 
 const router = express.Router();
 const punchIdempotencyCache = new Map(); // key: `${userId}:${action}:${dateStr}:${clientRequestId}` -> record
@@ -132,24 +140,53 @@ router.get('/calendar', requireAuth, requirePasswordChanged, async (req, res) =>
 
       const requestedUserId = String(req.query.userId || 'ALL').trim();
       if (!requestedUserId || requestedUserId.toUpperCase() === 'ALL') {
-        const [attendanceRecords, leaveRequests] = await Promise.all([
-          store.getAttendance({}),
+        const [leaveRequests, dprByDate, dprCfg] = await Promise.all([
           store.getLeaveRequests({}),
+          loadDprLookupByDate(DPR_EFFECTIVE_DATE),
+          getDprRuntimeConfig(),
         ]);
+        // Build DPR-only synthetic attendance rows (NO old Punch In/Out rows!)
+        const dprRows = [];
+        for (const [dk, uidSet] of dprByDate.entries()) {
+          for (const uid of uidSet) {
+            dprRows.push({
+              id: `dpr-${uid}-${dk}`,
+              user_id: uid,
+              attendance_date: dk,
+              attendance_status: 'Present',
+              total_working_hours: 0,
+            });
+          }
+        }
         const allCal = buildAllUsersMonthlyCalendar({
           monthStr,
           employees: users,
-          attendanceRecords,
+          attendanceRecords: dprRows,
           leaveRequests,
           holidays,
           gujaratHolidays: gujaratHolidays.holidays,
-          todayStr,
+          todayStr: dprCfg.todayStr,
         });
+        // Zero out pre-migration dates (< 2026-12-29) and pending today before cutoff
+        if (Array.isArray(allCal.days)) {
+          for (const day of allCal.days) {
+            if (day.date < DPR_EFFECTIVE_DATE) {
+              day.presentCount = 0;
+              day.absentCount = 0;
+              day.leaveCount = 0;
+              day.attendancePercentage = 0;
+            } else if (day.date === dprCfg.todayStr && !dprCfg.isPastCutoff) {
+              day.pendingCount = day.absentCount || 0;
+              day.absentCount = 0;
+            }
+          }
+        }
 
         return res.json({
           mode: 'all',
           month: allCal.month,
           daysInMonth: allCal.daysInMonth,
+          dprEffectiveDate: DPR_EFFECTIVE_DATE,
           employee: null,
           employees: adminEmployees,
           holidays,
@@ -169,20 +206,61 @@ router.get('/calendar', requireAuth, requirePasswordChanged, async (req, res) =>
       targetEmployee = picked;
     }
 
-    const [attendanceRecords, leaveRequests] = await Promise.all([
-      store.getAttendance({ userId: targetEmployee.id }),
+    const [leaveRequests, dprByDate, dprCfg] = await Promise.all([
       store.getLeaveRequests({ userId: targetEmployee.id }),
+      loadDprLookupByDate(DPR_EFFECTIVE_DATE),
+      getDprRuntimeConfig(),
     ]);
+
+    const dprRows = [];
+    for (const [dk, uidSet] of dprByDate.entries()) {
+      if (uidSet.has(Number(targetEmployee.id))) {
+        dprRows.push({
+          id: `dpr-${targetEmployee.id}-${dk}`,
+          user_id: Number(targetEmployee.id),
+          attendance_date: dk,
+          attendance_status: 'Present',
+          total_working_hours: 0,
+        });
+      }
+    }
 
     const calendar = buildMonthlyCalendarAndStats({
       monthStr,
       employee: targetEmployee,
-      attendanceRecords,
+      attendanceRecords: dprRows,
       leaveRequests,
       holidays,
       gujaratHolidays: gujaratHolidays.holidays,
-      todayStr,
+      todayStr: dprCfg.todayStr,
     });
+
+    if (Array.isArray(calendar.days)) {
+      let present = 0;
+      let absent = 0;
+      let leave = 0;
+      for (const day of calendar.days) {
+        if (day.date < DPR_EFFECTIVE_DATE) {
+          if (day.category === 'present' || day.category === 'absent') {
+            day.category = 'pre-migration';
+            day.statusLabel = '-';
+          }
+        } else if (day.date === dprCfg.todayStr && !dprCfg.isPastCutoff && day.category === 'absent') {
+          day.category = 'upcoming';
+          day.statusLabel = 'Pending';
+        }
+        if (day.category === 'present') present += 1;
+        else if (day.category === 'absent') absent += 1;
+        else if (day.category === 'leave') leave += 1;
+      }
+      const holidaySet = new Set(holidays.map((h) => toDateKey(h.holiday_date)).filter(Boolean));
+      const totalMonthlyWorkingDays = countMonthlyWorkingDays({ monthStr: calendar.month, holidaySet });
+      calendar.summary.presentDays = present;
+      calendar.summary.absentDays = absent;
+      calendar.summary.leaveDays = leave;
+      calendar.summary.totalWorkingDays = totalMonthlyWorkingDays;
+      calendar.summary.attendancePercentage = computeFullMonthAttendancePct(present, totalMonthlyWorkingDays);
+    }
 
     res.json({
       mode: 'single',

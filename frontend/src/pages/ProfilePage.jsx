@@ -12,6 +12,7 @@ import {
   Info,
   LayoutGrid,
   Lock,
+  Phone,
   ShieldCheck,
   UserCheck,
   Users,
@@ -431,6 +432,22 @@ export default function ProfilePage({ navContext }) {
                   value={user?.department_name || '—'}
                   accent="emerald"
                   delay={0.08}
+                  reducedMotion={prefersReducedMotion}
+                />
+                <ProfileInfoCard
+                  icon={Phone}
+                  label="Contact Number"
+                  value={user?.contact_number || user?.mobile_number || '—'}
+                  accent="blue"
+                  delay={0.1}
+                  reducedMotion={prefersReducedMotion}
+                />
+                <ProfileInfoCard
+                  icon={Phone}
+                  label="Emergency Contact Number"
+                  value={user?.emergency_contact_number || '—'}
+                  accent="amber"
+                  delay={0.12}
                   reducedMotion={prefersReducedMotion}
                 />
               </div>

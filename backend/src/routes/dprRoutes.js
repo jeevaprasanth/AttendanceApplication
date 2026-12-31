@@ -7,6 +7,7 @@ import { getWeeklyOffInfo, formatLocalDate } from '../utils/attendanceCalendar.j
 const router = express.Router();
 
 const ALLOWED_PROJECT_STATUSES = ['Not Started', 'In Progress', 'Completed', 'On Hold'];
+const ALLOWED_TODAY_TASK_STATUSES = ['Not Started', 'Accepted', 'In Progress', 'On Hold', 'Completed'];
 
 function isAdminUser(user) {
   return String(user?.role_name || '').trim().toUpperCase() === 'ADMIN';
@@ -293,6 +294,10 @@ router.post('/', async (req, res, next) => {
       : [];
     const requestedProjectId = req.body?.project_id ? Number(req.body.project_id) : null;
     const requestedActivityId = req.body?.activity_id ? Number(req.body.activity_id) : null;
+    const todayTaskStatusRaw = String(req.body?.today_task_status || '').trim();
+    const todayTaskStatus = ALLOWED_TODAY_TASK_STATUSES.find(
+      (s) => s.toLowerCase() === todayTaskStatusRaw.toLowerCase()
+    ) || null;
 
     if (workDescription.length < 5) {
       return res.status(400).json({ error: 'Please enter a meaningful daily work description (at least 5 characters).' });
@@ -368,9 +373,9 @@ router.post('/', async (req, res, next) => {
       }
 
       const [dprIns] = await conn.query(
-        `INSERT INTO daily_progress_reports (user_id, report_date, project_id, activity_id, work_description, project_status, submitted_at, attendance_id)
-         VALUES (?, ?, ?, ?, ?, ?, NOW(), ?)`,
-        [uid, reportDate, selectedProjectId, selectedActivityId, workDescription, projectStatus, attendanceId]
+        `INSERT INTO daily_progress_reports (user_id, report_date, project_id, activity_id, work_description, project_status, today_task_status, submitted_at, attendance_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), ?)`,
+        [uid, reportDate, selectedProjectId, selectedActivityId, workDescription, projectStatus, todayTaskStatus, attendanceId]
       );
       const dprId = dprIns.insertId;
 
@@ -485,9 +490,9 @@ router.get('/my-history', async (req, res, next) => {
       return res.json({ reports: [], range: { startDate, endDate } });
     }
 
-    const [dprs] = await getPool().query(
+      const [dprs] = await getPool().query(
       `SELECT d.id, d.user_id, d.report_date, d.project_id, d.activity_id, d.work_description,
-              d.project_status, d.submitted_at, d.attendance_id,
+              d.project_status, d.today_task_status, d.submitted_at, d.attendance_id,
               p.ProjectName AS project_name, p.ProjectCode AS project_code,
               a.name AS activity_name
        FROM daily_progress_reports d
@@ -674,7 +679,7 @@ async function queryAdminDprRecords(query) {
 
   const [dprs] = await getPool().query(
     `SELECT d.id, d.user_id, d.report_date, d.project_id, d.activity_id, d.work_description,
-            d.project_status, d.submitted_at,
+            d.project_status, d.today_task_status, d.submitted_at,
             p.ProjectName AS project_name, p.ProjectCode AS project_code,
             a.name AS activity_name
      FROM daily_progress_reports d
@@ -766,6 +771,7 @@ async function queryAdminDprRecords(query) {
         dpr_id: dpr?.id || null,
         work_description: dpr?.work_description || '-',
         project_status: dpr?.project_status || '-',
+        today_task_status: dpr?.today_task_status || '-',
         submitted_at: dpr?.submitted_at || null,
         tasks,
         attendance_status: attStatus,

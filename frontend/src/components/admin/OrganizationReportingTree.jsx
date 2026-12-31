@@ -113,17 +113,32 @@ function EmployeeHoverTooltip({ state }) {
 }
 
 function ProfileCardContent({ person }) {
+  const indicator = person?.dpr_hover?.task_indicator || null;
   return (
     <div className="flex flex-col items-center text-center">
-      <UserAvatar
-        src={person?.profile_image_url}
-        name={person?.employee_name}
-        className="w-16 h-16 ring-2 ring-[#DBEAFE] dark:ring-[#304363] shadow-sm"
-        textClassName="text-base"
-      />
+      <div className="relative">
+        <UserAvatar
+          src={person?.profile_image_url}
+          name={person?.employee_name}
+          className="w-16 h-16 ring-2 ring-[#DBEAFE] dark:ring-[#304363] shadow-sm"
+          textClassName="text-base"
+        />
+        {indicator && (
+          <span
+            title={indicator.label}
+            aria-label={indicator.label}
+            className={`absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full ring-2 ring-white dark:ring-[#162238] ${indicator.color} motion-safe:animate-pulse shadow-sm`}
+          />
+        )}
+      </div>
       <div className="mt-2.5 text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC] leading-snug line-clamp-2 max-w-full">
         {person?.employee_name || '—'}
       </div>
+      {person?.ps_number && (
+        <div className="mt-0.5 text-[10.5px] font-medium text-[#64748B] dark:text-[#94A3B8] tabular-nums">
+          PS: {person.ps_number}
+        </div>
+      )}
       <div className="mt-0.5 text-[11.5px] font-medium text-[#2563EB] dark:text-[#93C5FD] leading-snug line-clamp-2 max-w-full">
         {person?.assigned_project_display || 'No Project Assigned'}
       </div>
@@ -161,6 +176,7 @@ function serializeNodes(nodes) {
 function TreeBranch({
   node,
   managerId,
+  managerName,
   empMap,
   childrenMap,
   allTreeNodes,
@@ -249,7 +265,7 @@ function TreeBranch({
             aria-label={`Parent for ${emp.employee_name}`}
             className="w-full h-7 px-2 rounded-lg border border-[#E2E8F0] dark:border-[#304363] bg-slate-50 dark:bg-[#111B30] text-[10.5px] font-medium text-[#334155] dark:text-[#CBD5E1] cursor-pointer"
           >
-            <option value={managerId}>Reports to: Manager (Root)</option>
+            <option value={managerId}>Reports to: {managerName || 'Root'} (Root)</option>
             {validParents.map((p) => (
               <option key={p.id} value={p.id}>
                 Under: {p.employee_name}
@@ -305,6 +321,7 @@ function TreeBranch({
                   <TreeBranch
                     node={child}
                     managerId={managerId}
+                    managerName={managerName}
                     empMap={empMap}
                     childrenMap={childrenMap}
                     allTreeNodes={allTreeNodes}
@@ -337,6 +354,8 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
   const [saving, setSaving] = useState(false);
   const [manager, setManager] = useState(null);
   const [assigned, setAssigned] = useState([]);
+  const [eligibleRoots, setEligibleRoots] = useState([]);
+  const [rootUserId, setRootUserId] = useState('');
   const [nodes, setNodes] = useState([]); // { user_id, parent_user_id, order_index }
   const [savedSnapshot, setSavedSnapshot] = useState('[]');
   const [updatedAt, setUpdatedAt] = useState(null);
@@ -399,6 +418,8 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
       const res = await apiRequest('/org-tree/my-tree');
       setManager(res.manager || null);
       setAssigned(res.assigned_employees || []);
+      setEligibleRoots(res.eligible_roots || []);
+      setRootUserId(res.root_user_id ? String(res.root_user_id) : (res.manager?.id ? String(res.manager.id) : ''));
       const loadedNodes = (res.saved_nodes || []).map((n) => ({
         user_id: Number(n.user_id),
         parent_user_id: Number(n.parent_user_id),
@@ -683,7 +704,41 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {eligibleRoots.length > 0 && (
+            <select
+              value={rootUserId}
+              onChange={async (e) => {
+                const raw = e.target.value;
+                const nextId = raw ? Number(raw) : null;
+                if (manager && nextId !== Number(manager.id)) {
+                  const ok = window.confirm('Change the Organization Tree root? Existing reporting relationships will be preserved.');
+                  if (!ok) return;
+                }
+                try {
+                  await apiRequest('/org-tree/root', {
+                    method: 'PUT',
+                    body: { root_user_id: nextId },
+                  });
+                  setRootUserId(nextId ? String(nextId) : '');
+                  showToast(nextId ? 'Organization Tree root updated.' : 'Root cleared.', 'success');
+                  await loadTree();
+                } catch (err) {
+                  showToast(err?.message || 'Failed to update root employee.', 'error');
+                }
+              }}
+              aria-label="Select Organization Tree root employee"
+              title="Select Root Employee (Admin, Manager, or Employee)"
+              className="h-9 px-2.5 rounded-[10px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#1A2942] text-xs font-medium text-[#0F172A] dark:text-[#F8FAFC] max-w-[220px]"
+            >
+              <option value="">-- Select Root Employee --</option>
+              {eligibleRoots.map((er) => (
+                <option key={er.id} value={String(er.id)}>
+                  {er.employee_name} {er.ps_number ? `(${er.ps_number})` : ''}
+                </option>
+              ))}
+            </select>
+          )}
           {hasUnsavedChanges && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30">
               <AlertCircle className="w-3.5 h-3.5" />
@@ -721,47 +776,104 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
           <div>
             <div className="flex items-center justify-between mb-2.5">
               <span className="text-xs font-bold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
-                Assigned Employees ({poolEmployees.length} available)
+                Assigned Employees ({assigned.length} total • {poolEmployees.length} unplaced)
               </span>
-              
             </div>
 
             {assigned.length === 0 ? (
               <div className="rounded-[14px] border border-dashed border-[#CBD5E1] dark:border-[#304363] bg-slate-50/60 dark:bg-[#111B30]/60 px-5 py-6 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
-                No employees are currently assigned to you as their reporting manager.
-              </div>
-            ) : poolEmployees.length === 0 ? (
-              <div className="rounded-[14px] border border-dashed border-[#CBD5E1] dark:border-[#304363] bg-slate-50/60 dark:bg-[#111B30]/60 px-5 py-4 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
-                All assigned employees are placed in the reporting tree.
+                No active employee profiles found.
               </div>
             ) : (
               <div className="flex gap-3.5 overflow-x-auto pb-2">
-                {poolEmployees.map((emp) => (
-                  <div
-                    key={emp.id}
-                    draggable
-                    onMouseEnter={(e) => setHoverInfo({ emp, x: e.clientX, y: e.clientY })}
-                    onMouseMove={(e) => setHoverInfo({ emp, x: e.clientX, y: e.clientY })}
-                    onMouseLeave={() => setHoverInfo(null)}
-                    onDragStart={(e) => {
-                      setHoverInfo(null);
-                      handleDragStartNode(e, emp.id);
-                    }}
-                    onDragEnd={handleDragEndNode}
-                    className="group relative w-[164px] shrink-0 rounded-[16px] border border-[#E2E8F0] dark:border-[#2A3B59] bg-white dark:bg-[#111B30] hover:border-[#60A5FA] hover:shadow-md p-4 cursor-grab active:cursor-grabbing transition-all"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => manager && addToTreeUnder(emp.id, manager.id)}
-                      aria-label={`Add ${emp.employee_name} to tree`}
-                      title="Add under Manager"
-                      className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#2563EB] dark:text-[#93C5FD] hover:bg-[#2563EB] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                {assigned.map((emp) => {
+                  const isRootEmp = Boolean(manager && Number(manager.id) === Number(emp.id));
+                  const isInTree = treeIdSet.has(Number(emp.id));
+                  const isPlaced = isRootEmp || isInTree;
+                  return (
+                    <div
+                      key={emp.id}
+                      draggable={!isPlaced}
+                      onMouseEnter={(e) => setHoverInfo({ emp, x: e.clientX, y: e.clientY })}
+                      onMouseMove={(e) => setHoverInfo({ emp, x: e.clientX, y: e.clientY })}
+                      onMouseLeave={() => setHoverInfo(null)}
+                      onDragStart={(e) => {
+                        if (isPlaced) {
+                          e.preventDefault();
+                          return;
+                        }
+                        setHoverInfo(null);
+                        handleDragStartNode(e, emp.id);
+                      }}
+                      onDragEnd={handleDragEndNode}
+                      className={`group relative w-[172px] shrink-0 rounded-[16px] border bg-white dark:bg-[#111B30] p-4 transition-all ${
+                        isRootEmp
+                          ? 'border-[#2563EB] ring-1 ring-[#2563EB]/25 bg-blue-50/30 dark:bg-blue-950/20'
+                          : isInTree
+                          ? 'border-emerald-300 dark:border-emerald-700/60 bg-emerald-50/20 dark:bg-emerald-950/15'
+                          : 'border-[#E2E8F0] dark:border-[#2A3B59] hover:border-[#60A5FA] hover:shadow-md cursor-grab active:cursor-grabbing'
+                      }`}
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                    <ProfileCardContent person={emp} />
-                  </div>
-                ))}
+                      {/* Placement indicator badge */}
+                      {isPlaced ? (
+                        <span
+                          className={`absolute top-2 left-2 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wide ${
+                            isRootEmp
+                              ? 'bg-[#2563EB] text-white'
+                              : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                          }`}
+                        >
+                          {isRootEmp ? 'Root' : 'In Tree'}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => manager && addToTreeUnder(emp.id, manager.id)}
+                          disabled={!manager}
+                          aria-label={`Add ${emp.employee_name} to tree`}
+                          title={manager ? 'Add under Root' : 'Set a root first'}
+                          className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#EFF6FF] dark:bg-[#1E3A8A]/40 text-[#2563EB] dark:text-[#93C5FD] hover:bg-[#2563EB] hover:text-white flex items-center justify-center transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      <div className={isPlaced ? 'pt-3' : ''}>
+                        <ProfileCardContent person={emp} />
+                      </div>
+
+                      {isRootEmp ? (
+                        <div className="mt-2.5 w-full h-7 rounded-[8px] border border-blue-200 dark:border-blue-800/50 bg-[#2563EB]/10 text-[#2563EB] dark:text-[#93C5FD] text-[10.5px] font-semibold flex items-center justify-center">
+                          Current Root
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (manager && Number(manager.id) !== Number(emp.id)) {
+                              const ok = window.confirm(`Set "${emp.employee_name}" as the new Organization Tree root? Existing reporting relationships will be preserved.`);
+                              if (!ok) return;
+                            }
+                            try {
+                              await apiRequest('/org-tree/root', {
+                                method: 'PUT',
+                                body: { root_user_id: Number(emp.id) },
+                              });
+                              setRootUserId(String(emp.id));
+                              showToast(`${emp.employee_name} set as Root.`, 'success');
+                              await loadTree();
+                            } catch (err) {
+                              showToast(err?.message || 'Failed to set root.', 'error');
+                            }
+                          }}
+                          className="mt-2.5 w-full h-7 rounded-[8px] border border-blue-200 dark:border-blue-800/50 bg-blue-50/70 dark:bg-blue-950/40 text-[#2563EB] dark:text-[#93C5FD] hover:bg-[#2563EB] hover:text-white text-[10.5px] font-semibold transition-colors cursor-pointer"
+                        >
+                          Set as Root
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -860,8 +972,50 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                     transform: `scale(${effectiveScale})`,
                   }}
                 >
-              {/* Fixed Root Manager Card with Clickable Profile Image Upload & Crop */}
-              {manager && (
+              {/* Empty Root Placeholder OR Selected Root Card */}
+              {!manager ? (
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDropTargetId('empty-root');
+                  }}
+                  onDragLeave={() => {
+                    if (dropTargetId === 'empty-root') setDropTargetId(null);
+                  }}
+                  onDrop={async (e) => {
+                    e.preventDefault();
+                    setDropTargetId(null);
+                    const uid = Number(draggedId || e.dataTransfer?.getData('text/plain'));
+                    if (!uid) return;
+                    try {
+                      await apiRequest('/org-tree/root', {
+                        method: 'PUT',
+                        body: { root_user_id: uid },
+                      });
+                      setRootUserId(String(uid));
+                      showToast('Root employee set.', 'success');
+                      await loadTree();
+                    } catch (err) {
+                      showToast(err?.message || 'Failed to set root.', 'error');
+                    }
+                  }}
+                  className={`w-[270px] rounded-[18px] border-2 border-dashed p-6 text-center transition-all ${
+                    dropTargetId === 'empty-root'
+                      ? 'border-[#2563EB] bg-blue-50/80 dark:bg-blue-950/40 scale-[1.02]'
+                      : 'border-[#93C5FD] dark:border-[#304363] bg-white/80 dark:bg-[#162238]/70'
+                  }`}
+                >
+                  <div className="w-12 h-12 mx-auto rounded-full bg-blue-50 dark:bg-blue-950/50 text-[#2563EB] flex items-center justify-center mb-2.5">
+                    <Network className="w-6 h-6" />
+                  </div>
+                  <div className="text-xs font-bold text-[#0F172A] dark:text-[#F8FAFC]">
+                    Select or Drag an Employee to Set Root
+                  </div>
+                  <div className="text-[11px] text-[#64748B] mt-1">
+                    No automatic root is assigned. Choose any Admin, Manager, or Employee above.
+                  </div>
+                </div>
+              ) : (
                 <div
                   onDragOver={(e) => {
                     e.preventDefault();
@@ -918,11 +1072,11 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                 <div className="w-0.5 h-8 bg-[#93C5FD] dark:bg-[#3B82F6]/70" />
               )}
 
-              {rootChildren.length === 0 ? (
+              {manager && rootChildren.length === 0 ? (
                 <div className="mt-5 rounded-[12px] border border-dashed border-[#CBD5E1] dark:border-[#304363] bg-white/70 dark:bg-[#162238]/60 px-6 py-4 text-xs text-[#64748B] dark:text-[#94A3B8]">
-                  Drag assigned employee cards onto the Manager card (or click +) to build your reporting tree.
+                  Drag assigned employee cards onto the Root card (or click +) to build your reporting tree.
                 </div>
-              ) : (
+              ) : manager && rootChildren.length > 0 ? (
                 <div className="flex items-start justify-center">
                   {rootChildren.map((child, idx) => {
                     const isFirst = idx === 0;
@@ -944,6 +1098,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                         <TreeBranch
                           node={child}
                           managerId={Number(manager.id)}
+                          managerName={manager.employee_name}
                           empMap={empMap}
                           childrenMap={childrenMap}
                           allTreeNodes={nodes}
@@ -961,7 +1116,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                     );
                   })}
                 </div>
-              )}
+              ) : null}
                 </div>
               </div>
             </div>

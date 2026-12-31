@@ -15,8 +15,9 @@ import {
 } from 'lucide-react';
 import { apiRequest, getApiBase, getToken } from '../../utils/api.js';
 import { useToast } from '../../context/ToastContext.jsx';
+import { useAuth } from '../../context/AuthContext.jsx';
 
-const STATUS_OPTIONS = ['Not Started', 'In Progress', 'Completed', 'On Hold'];
+const STATUS_OPTIONS = ['Not Started', 'Accepted', 'In Progress', 'Completed', 'On Hold'];
 const PRIORITY_OPTIONS = ['Low', 'Medium', 'High', 'Urgent'];
 
 const PRIORITY_STYLE = {
@@ -47,6 +48,7 @@ export default function TasksPanel({
   onClose,
 }) {
   const { showToast } = useToast();
+  const { user } = useAuth();
   const [canManage, setCanManage] = useState(false);
   const [managedEmployees, setManagedEmployees] = useState([]);
   const [tab, setTab] = useState('my'); // 'my' | 'manage'
@@ -212,6 +214,33 @@ export default function TasksPanel({
       showToast(err?.message || 'Failed to create task.', 'error');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleAcceptTask = async (assignmentId) => {
+    try {
+      await apiRequest(`/communication/tasks/assignments/${assignmentId}/accept`, {
+        method: 'POST',
+      });
+      showToast('Task accepted.', 'success');
+      loadTasks();
+    } catch (err) {
+      showToast(err?.message || 'Failed to accept task.', 'error');
+    }
+  };
+
+  const handleDeleteTask = async (taskId, title) => {
+    if (!window.confirm(`Delete task "${title}"? Historical DPR records linked to this task will be preserved.`)) {
+      return;
+    }
+    try {
+      await apiRequest(`/communication/tasks/${taskId}`, {
+        method: 'DELETE',
+      });
+      showToast('Task deleted.', 'info');
+      loadTasks();
+    } catch (err) {
+      showToast(err?.message || 'Failed to delete task.', 'error');
     }
   };
 
@@ -452,6 +481,27 @@ export default function TasksPanel({
                           {t.description}
                         </p>
                       )}
+                      <div className="flex flex-wrap items-center gap-2 mt-2">
+                        {tab !== 'manage' && t.assignment_status === 'Not Started' && (
+                          <button
+                            type="button"
+                            onClick={() => handleAcceptTask(t.assignment_id)}
+                            className="h-7 px-3 rounded-[8px] bg-cyan-600 hover:bg-cyan-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            Accept Task
+                          </button>
+                        )}
+                        {Number(t.created_by) === Number(user?.id) && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTask(t.task_id, t.title)}
+                            className="h-7 px-2.5 rounded-[8px] bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 text-[11px] font-semibold cursor-pointer"
+                          >
+                            Delete Task
+                          </button>
+                        )}
+                      </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
                         {tab === 'manage' && t.assignee_name && (
                           <span>

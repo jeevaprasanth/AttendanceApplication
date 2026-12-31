@@ -35,37 +35,129 @@ function hasCycle(nodes) {
   return false;
 }
 
-// Fetch logged-in Admin's PRIVATE unlimited-depth Organization Reporting Tree
+// Update flexible Organization Tree Root (any active employee: Admin, Manager, or Employee!)
+router.put('/root', requireAuth, requireRole('ADMIN'), async (req, res) => {
+  try {
+    const managerId = Number(req.user.id);
+    const rawRoot = req.body?.root_user_id;
+    const [[prevCfg]] = await getPool().query(
+      'SELECT RootUserId FROM org_reporting_trees WHERE ManagerUserId = ? LIMIT 1',
+      [managerId]
+    );
+    const prevRootId = prevCfg?.RootUserId ? Number(prevCfg.RootUserId) : null;
+
+    if (rawRoot === null || rawRoot === '' || rawRoot === undefined) {
+      await getPool().query(
+        `INSERT INTO org_reporting_trees (ManagerUserId, NodesJson, RootUserId)
+         VALUES (?, '[]', NULL)
+         ON DUPLICATE KEY UPDATE RootUserId = NULL`,
+        [managerId]
+      );
+      emitAppSync({ scope: 'org-tree' });
+      return res.json({ ok: true, root_user_id: null, root_name: null });
+    }
+
+    const rootUserId = Number(rawRoot);
+    if (!Number.isInteger(rootUserId) || rootUserId <= 0) {
+      return res.status(400).json({ error: 'Invalid root employee ID.' });
+    }
+    const [[target]] = await getPool().query(
+      "SELECT Id, EmployeeName FROM users WHERE Id = ? AND IsDeleted = 0 AND UPPER(COALESCE(Status, 'ACTIVE')) = 'ACTIVE' LIMIT 1",
+      [rootUserId]
+    );
+    if (!target) return res.status(404).json({ error: 'Selected root employee not found or inactive.' });
+
+    await withTransaction(async (conn) => {
+      await conn.query(
+        `INSERT INTO org_reporting_trees (ManagerUserId, NodesJson, RootUserId)
+         VALUES (?, '[]', ?)
+         ON DUPLICATE KEY UPDATE RootUserId = VALUES(RootUserId)`,
+        [managerId, rootUserId]
+      );
+      // Preserve existing subordinates when changing root:
+      // 1) If new root was previously a child node, promote its direct children to keep tree connected.
+      // 2) Reparent direct children of the previous root to the new root.
+      if (prevRootId && prevRootId !== rootUserId) {
+        await conn.query(
+          'UPDATE org_reporting_tree_nodes SET ParentUserId = ? WHERE ManagerUserId = ? AND ParentUserId = ?',
+          [rootUserId, managerId, prevRootId]
+        );
+      }
+      await conn.query(
+        'UPDATE org_reporting_tree_nodes SET ParentUserId = ? WHERE ManagerUserId = ? AND ParentUserId = ?',
+        [rootUserId, managerId, rootUserId]
+      );
+      await conn.query(
+        'DELETE FROM org_reporting_tree_nodes WHERE ManagerUserId = ? AND EmployeeUserId = ?',
+        [managerId, rootUserId]
+      );
+      const [relRows] = await conn.query(
+        `SELECT EmployeeUserId, ParentUserId, OrderIndex
+         FROM org_reporting_tree_nodes
+         WHERE ManagerUserId = ?
+         ORDER BY ParentUserId ASC, OrderIndex ASC, Id ASC`,
+        [managerId]
+      );
+      const mirrored = relRows.map((r) => ({
+        user_id: Number(r.EmployeeUserId),
+        parent_user_id: Number(r.ParentUserId),
+        order_index: Number(r.OrderIndex || 0),
+      }));
+      await conn.query(
+        'UPDATE org_reporting_trees SET NodesJson = ? WHERE ManagerUserId = ?',
+        [JSON.stringify(mirrored), managerId]
+      );
+    });
+    emitAppSync({ scope: 'org-tree' });
+    res.json({ ok: true, root_user_id: rootUserId, root_name: target.EmployeeName });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Fetch Organization Reporting Tree (ADMIN-ONLY, NO automatic default root!)
 router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
     const managerId = Number(req.user.id);
 
-    const [[managerRow]] = await getPool().query(
-      `SELECT Id, EmployeeName, Designation, ProfileImageUrl
-       FROM users
-       WHERE Id = ? AND IsDeleted = 0`,
+    // Read explicitly saved root ONLY — never auto-assign logged-in Admin as root!
+    const [[rootCfg]] = await getPool().query(
+      'SELECT RootUserId FROM org_reporting_trees WHERE ManagerUserId = ? LIMIT 1',
       [managerId]
     );
-    if (!managerRow) {
-      return res.status(404).json({ error: 'Manager account not found.' });
+    const effectiveRootId = rootCfg?.RootUserId ? Number(rootCfg.RootUserId) : null;
+
+    let managerRow = null;
+    if (effectiveRootId) {
+      const [[r]] = await getPool().query(
+        `SELECT Id, EmployeeName, PSNumber, Designation, ProfileImageUrl
+         FROM users
+         WHERE Id = ? AND IsDeleted = 0 AND UPPER(COALESCE(Status, 'ACTIVE')) = 'ACTIVE'
+         LIMIT 1`,
+        [effectiveRootId]
+      );
+      managerRow = r || null;
     }
 
-    // Strict ID-based backend filtering: ONLY employees assigned to THIS Admin
+    // Include ALL active eligible accounts (Admins, Managers, Users, and logged-in Admin!)
     const [empRows] = await getPool().query(
-      `SELECT Id, EmployeeName, Designation, ProfileImageUrl
-       FROM users
-       WHERE IsDeleted = 0
-         AND Id <> ?
-         AND (
-           ReportingManagerId = ?
-           OR (ReportingManagerId IS NULL AND ReportingManager IS NOT NULL AND LOWER(TRIM(ReportingManager)) = LOWER(TRIM(?)))
-         )
-       ORDER BY EmployeeName ASC`,
-      [managerId, managerId, managerRow.EmployeeName]
+      `SELECT u.Id, u.EmployeeName, u.PSNumber, u.Designation, u.ProfileImageUrl, r.RoleName
+       FROM users u
+       LEFT JOIN roles r ON r.Id = u.RoleId
+       WHERE u.IsDeleted = 0 AND UPPER(COALESCE(u.Status, 'ACTIVE')) = 'ACTIVE'
+       ORDER BY u.EmployeeName ASC`
     );
 
-    // Fetch dynamic project assignments for manager + all assigned employees (multi-project safe)
-    const allIds = [managerId, ...empRows.map((r) => Number(r.Id))];
+    const eligibleRoots = empRows.map((u) => ({
+      id: Number(u.Id),
+      employee_name: u.EmployeeName,
+      ps_number: u.PSNumber || '',
+      designation: u.Designation || '',
+      role_name: u.RoleName || 'USER',
+    }));
+
+    // Fetch dynamic project assignments for all employees (multi-project safe)
+    const allIds = [...new Set(empRows.map((r) => Number(r.Id)))];
     const projectMap = new Map();
     if (allIds.length > 0) {
       const [projRows] = await getPool().query(
@@ -205,11 +297,42 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
         const assignedTasksList = activeTasksByUser.get(uid) || [];
         const dprTaskTitles = best ? (taskTitlesByDpr.get(best.id) || []).join(', ') : '';
 
+        // Compute prioritized pulsing task indicator (Red > Orange <24h > Yellow > Cyan > Blue > Green)
+        let taskIndicator = null;
+        const nowMs = Date.now();
+        for (const t of assignedTasksList) {
+          const st = String(t.status || 'Not Started');
+          if (st === 'Completed') {
+            if (!taskIndicator) taskIndicator = { color: 'bg-emerald-500', label: 'Task Completed', priority: 1 };
+            continue;
+          }
+          if (t.due_date) {
+            const dueMs = new Date(`${t.due_date}T23:59:59+05:30`).getTime();
+            const diffMs = dueMs - nowMs;
+            if (diffMs < 0) {
+              taskIndicator = { color: 'bg-rose-500', label: `Overdue: ${t.title}`, priority: 6 };
+              break;
+            }
+            if (diffMs <= 24 * 60 * 60 * 1000 && (!taskIndicator || taskIndicator.priority < 5)) {
+              taskIndicator = { color: 'bg-orange-500', label: `Due within 24h: ${t.title}`, priority: 5 };
+              continue;
+            }
+          }
+          if (st === 'In Progress' && (!taskIndicator || taskIndicator.priority < 4)) {
+            taskIndicator = { color: 'bg-amber-400', label: `In Progress: ${t.title}`, priority: 4 };
+          } else if (st === 'Accepted' && (!taskIndicator || taskIndicator.priority < 3)) {
+            taskIndicator = { color: 'bg-cyan-500', label: `Accepted: ${t.title}`, priority: 3 };
+          } else if (!taskIndicator || taskIndicator.priority < 2) {
+            taskIndicator = { color: 'bg-blue-500', label: `Assigned (Not Accepted): ${t.title}`, priority: 2 };
+          }
+        }
+
         dprHoverMap.set(uid, {
           current_working_project: best?.project_name || formatProjectDisplay(uid),
           assigned_task: dprTaskTitles || (assignedTasksList.length ? assignedTasksList.map((t) => t.title).join(', ') : '-'),
           assigned_tasks: assignedTasksList.slice(0, 5),
           total_assigned_tasks: assignedTasksList.length,
+          task_indicator: taskIndicator,
           latest_work_description: best?.work_description || '-',
           reporting_date: best?.report_date || '-',
           dpr_status: todayStatus,
@@ -221,6 +344,8 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
     const assignedEmployees = empRows.map((r) => ({
       id: Number(r.Id),
       employee_name: r.EmployeeName,
+      ps_number: r.PSNumber || '',
+      role_name: r.RoleName || 'USER',
       designation: r.Designation || 'Employee',
       project_names: projectMap.get(Number(r.Id)) || [],
       assigned_project_display: formatProjectDisplay(r.Id),
@@ -252,12 +377,13 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
       const seen = new Set();
       for (const r of relRows) {
         const uid = Number(r.EmployeeUserId);
-        if (!validIds.has(uid) || seen.has(uid)) continue;
+        if (!validIds.has(uid) || seen.has(uid) || (effectiveRootId && uid === effectiveRootId)) continue;
         seen.add(uid);
         const parentId = Number(r.ParentUserId);
+        const fallbackParent = effectiveRootId || parentId;
         savedNodes.push({
           user_id: uid,
-          parent_user_id: parentId === managerId || validIds.has(parentId) ? parentId : managerId,
+          parent_user_id: (effectiveRootId && parentId === effectiveRootId) || validIds.has(parentId) ? parentId : fallbackParent,
           order_index: Number(r.OrderIndex || 0),
         });
         if (!updatedAt || (r.UpdatedAt && r.UpdatedAt > updatedAt)) {
@@ -275,26 +401,31 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
       const seen = new Set();
       for (const n of rawNodes) {
         const uid = Number(n?.user_id);
-        if (!validIds.has(uid) || seen.has(uid)) continue;
+        if (!validIds.has(uid) || seen.has(uid) || (effectiveRootId && uid === effectiveRootId)) continue;
         seen.add(uid);
-        const parentId = n?.parent_user_id ? Number(n.parent_user_id) : managerId;
+        const parentId = n?.parent_user_id ? Number(n.parent_user_id) : effectiveRootId;
         savedNodes.push({
           user_id: uid,
-          parent_user_id: parentId === managerId || validIds.has(parentId) ? parentId : managerId,
+          parent_user_id: (effectiveRootId && parentId === effectiveRootId) || validIds.has(parentId) ? parentId : effectiveRootId,
           order_index: Number.isFinite(Number(n?.order_index)) ? Number(n.order_index) : savedNodes.length,
         });
       }
     }
 
     res.json({
-      manager: {
-        id: Number(managerRow.Id),
-        employee_name: managerRow.EmployeeName,
-        designation: managerRow.Designation || 'Manager',
-        project_names: projectMap.get(managerId) || [],
-        assigned_project_display: formatProjectDisplay(managerId),
-        profile_image_url: managerRow.ProfileImageUrl || '',
-      },
+      root_user_id: managerRow ? Number(managerRow.Id) : null,
+      eligible_roots: eligibleRoots,
+      manager: managerRow
+        ? {
+            id: Number(managerRow.Id),
+            employee_name: managerRow.EmployeeName,
+            ps_number: managerRow.PSNumber || '',
+            designation: managerRow.Designation || 'Root',
+            project_names: projectMap.get(Number(managerRow.Id)) || [],
+            assigned_project_display: formatProjectDisplay(managerRow.Id),
+            profile_image_url: managerRow.ProfileImageUrl || '',
+          }
+        : null,
       assigned_employees: assignedEmployees,
       saved_nodes: savedNodes,
       updated_at: updatedAt,
@@ -321,15 +452,18 @@ router.put('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
       return res.status(404).json({ error: 'Manager account not found.' });
     }
 
+    const [[rootCfg]] = await getPool().query(
+      'SELECT RootUserId FROM org_reporting_trees WHERE ManagerUserId = ? LIMIT 1',
+      [managerId]
+    );
+    const effectiveRootId = rootCfg?.RootUserId ? Number(rootCfg.RootUserId) : null;
+    if (!effectiveRootId && rawNodes.length > 0) {
+      return res.status(400).json({ error: 'Please select a root employee before saving the Organization Tree.' });
+    }
+
     const [empRows] = await getPool().query(
       `SELECT Id FROM users
-       WHERE IsDeleted = 0
-         AND Id <> ?
-         AND (
-           ReportingManagerId = ?
-           OR (ReportingManagerId IS NULL AND ReportingManager IS NOT NULL AND LOWER(TRIM(ReportingManager)) = LOWER(TRIM(?)))
-         )`,
-      [managerId, managerId, managerRow.EmployeeName]
+       WHERE IsDeleted = 0 AND UPPER(COALESCE(Status, 'ACTIVE')) = 'ACTIVE'`
     );
     const validIds = new Set(empRows.map((r) => Number(r.Id)));
 
@@ -338,23 +472,23 @@ router.put('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
     for (let idx = 0; idx < rawNodes.length; idx += 1) {
       const n = rawNodes[idx];
       const uid = Number(n?.user_id);
-      if (uid === managerId) {
-        return res.status(400).json({ error: 'The manager root node cannot be placed as a child.' });
+      if (effectiveRootId && uid === effectiveRootId) {
+        return res.status(400).json({ error: 'The root employee node cannot be placed as a child.' });
       }
       if (!validIds.has(uid)) {
         return res.status(403).json({
-          error: 'One or more employees are not assigned to your reporting tree.',
+          error: 'One or more selected employees are invalid or inactive.',
         });
       }
       if (seen.has(uid)) {
         return res.status(400).json({ error: 'Duplicate employee nodes are not allowed.' });
       }
       seen.add(uid);
-      const parentId = n?.parent_user_id ? Number(n.parent_user_id) : managerId;
+      const parentId = n?.parent_user_id ? Number(n.parent_user_id) : effectiveRootId;
       if (parentId === uid) {
         return res.status(400).json({ error: 'An employee cannot be their own parent.' });
       }
-      if (parentId !== managerId && !validIds.has(parentId)) {
+      if (parentId !== effectiveRootId && !validIds.has(parentId)) {
         return res.status(400).json({ error: 'Invalid parent relationship in reporting tree.' });
       }
       cleaned.push({
@@ -364,11 +498,11 @@ router.put('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
       });
     }
 
-    // Ensure every non-manager parent is actually present in the tree
+    // Ensure every non-root parent is actually present in the tree
     const treeIdSet = new Set(cleaned.map((n) => n.user_id));
     for (const n of cleaned) {
-      if (n.parent_user_id !== managerId && !treeIdSet.has(n.parent_user_id)) {
-        n.parent_user_id = managerId;
+      if (effectiveRootId && n.parent_user_id !== effectiveRootId && !treeIdSet.has(n.parent_user_id)) {
+        n.parent_user_id = effectiveRootId;
       }
     }
 
