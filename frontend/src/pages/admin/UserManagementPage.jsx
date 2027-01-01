@@ -328,8 +328,8 @@ export default function UserManagementPage({ navContext }) {
     const uniqueContractors = new Set(users.map((u) => u.contractor_name).filter(Boolean)).size;
     return [
       { label: 'Total Accounts', value: users.length, icon: Users, tone: 'bg-blue-50 text-[#2563EB] border-blue-200/70' },
-      { label: 'Active Users', value: active, icon: UserCheck, tone: 'bg-emerald-50 text-[#10B981] border-emerald-200/70' },
-      { label: 'Inactive Users', value: inactive, icon: UserX, tone: 'bg-rose-50 text-[#EF4444] border-rose-200/70' },
+      { label: 'Active Accounts', value: active, icon: UserCheck, tone: 'bg-emerald-50 text-[#10B981] border-emerald-200/70' },
+      { label: 'Inactive Accounts', value: inactive, icon: UserX, tone: 'bg-rose-50 text-[#EF4444] border-rose-200/70' },
       { label: 'Contractors', value: uniqueContractors, icon: Briefcase, tone: 'bg-violet-50 text-violet-600 border-violet-200/70' },
     ];
   }, [users]);

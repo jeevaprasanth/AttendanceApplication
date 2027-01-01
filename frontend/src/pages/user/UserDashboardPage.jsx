@@ -434,18 +434,6 @@ export default function UserDashboardPage({ onNavigate, navContext }) {
           </div>
 
           <div className="space-y-3 pt-3 border-t border-[#E2E8F0]">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#64748B]">Hours This Month</span>
-              <span className="font-bold text-[#0F172A] tabular-nums">
-                {Number(stats.monthlyHours || 0).toFixed(1)} hrs
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-[#64748B]">Total Career Hours</span>
-              <span className="font-bold text-[#0F172A] tabular-nums">
-                {Number(stats.totalHours || 0).toFixed(1)} hrs
-              </span>
-            </div>
             <button
               type="button"
               onClick={() => onNavigate('user-history')}

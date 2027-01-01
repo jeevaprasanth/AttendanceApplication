@@ -524,6 +524,21 @@ router.get('/my-history', async (req, res, next) => {
 
     const holidayMap = await getHolidayMap(startDate, endDate);
 
+    // Load historical Punch In/Out attendance records so My DPR History matches User Calendar 100%!
+    const [attRows] = await getPool().query(
+      `SELECT Id AS id, UserId AS user_id, AttendanceDate AS attendance_date,
+              AttendanceStatus AS attendance_status, PunchInTime AS punch_in_time,
+              PunchOutTime AS punch_out_time, Remarks AS remarks
+       FROM attendance
+       WHERE UserId = ? AND AttendanceDate >= ? AND AttendanceDate <= ?`,
+      [uid, startDate, endDate]
+    );
+    const attByDate = new Map();
+    for (const a of attRows || []) {
+      const dk = a.attendance_date instanceof Date ? formatLocalDate(a.attendance_date) : String(a.attendance_date).slice(0, 10);
+      if (!attByDate.has(dk)) attByDate.set(dk, a);
+    }
+
     // Build complete date list from endDate down to startDate (latest first)
     const reports = [];
     const [sy, sm, sd] = startDate.split('-').map(Number);
@@ -555,10 +570,21 @@ router.get('/my-history', async (req, res, next) => {
         const leaveHit = leaveRanges.find((l) => l.start <= dk && l.end >= dk);
         const holidayName = holidayMap.get(dk);
         const weeklyOff = getWeeklyOffInfo(cursor.getFullYear(), cursor.getMonth() + 1, cursor.getDate());
+        const histAtt = attByDate.get(dk);
+        const hasHistPresent = Boolean(
+          histAtt &&
+          ['On Time', 'Present', 'Late', 'Early Exit', 'Early Logout'].includes(histAtt.attendance_status) &&
+          (
+            (histAtt.punch_in_time && histAtt.punch_out_time) ||
+            histAtt.remarks === 'DPR Submitted'
+          )
+        );
 
         let attStatus = 'Absent';
         let note = '-';
-        if (leaveHit) {
+        if (hasHistPresent) {
+          attStatus = 'Present';
+        } else if (leaveHit) {
           attStatus = 'On Leave';
           note = leaveHit.type || 'Approved Leave';
         } else if (holidayName) {

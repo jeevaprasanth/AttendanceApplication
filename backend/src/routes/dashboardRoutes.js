@@ -305,6 +305,7 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
 
     const statusBreakdown = [
       { name: 'Present', value: presentToday, pct: dayStats.presentPct },
+      { name: 'Pending', value: pendingToday, pct: dayStats.pendingPct },
       { name: 'Absent', value: absentToday, pct: dayStats.absentPct },
       { name: 'On Leave', value: onLeave, pct: dayStats.leavePct },
     ];
@@ -312,7 +313,14 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
     const departmentStats = departments
       .filter((dept) => employees.some((e) => e.department_id === dept.id))
       .map((dept) => {
-        const deptEmps = employees.filter((e) => e.department_id === dept.id);
+        const seen = new Set();
+        const deptEmps = employees.filter((e) => {
+          if (e.department_id !== dept.id) return false;
+          const uid = Number(e.id);
+          if (seen.has(uid)) return false;
+          seen.add(uid);
+          return true;
+        });
         const st = classifyAllEmployeesForDate({
           dateStr: activeDate,
           employees: deptEmps,
@@ -325,12 +333,14 @@ router.get('/admin', requireAuth, requirePasswordChanged, requireRole('ADMIN'), 
         return {
           department: dept.name,
           employees: deptEmps.length,
+          totalApplicable: st.total,
           present: st.present,
           absent: st.absent,
           pending: st.pending,
           onLeave: st.onLeave,
           attendancePct: st.presentPct,
           absentPct: st.absentPct,
+          pendingPct: st.pendingPct,
           leavePct: st.leavePct,
         };
       })
@@ -419,40 +429,69 @@ router.get('/user', requireAuth, requirePasswordChanged, async (req, res) => {
       : todayStr.slice(0, 7);
 
     const upcomingHolidays = holidays.filter((h) => h.holiday_date >= todayStr).slice(0, 5);
-    const approvedLeaveMap = buildApprovedLeaveMap(myLeaves);
     const holidaySet = new Set(holidays.map((h) => toDateKey(h.holiday_date)).filter(Boolean));
 
-    const computeMonthStats = (monthStr) => {
+    const computeMonthStats = async (monthStr) => {
       const [yy, mm] = monthStr.split('-').map(Number);
-      const daysInMonth = new Date(yy, mm, 0).getDate();
+      const lastDay = new Date(yy, mm, 0).getDate();
+      const startDate = `${monthStr}-01`;
+      const endDate = `${monthStr}-${String(lastDay).padStart(2, '0')}`;
+
+      const histRows = await store.getAttendance({ userId: uid, startDate, endDate });
+      const mergedMap = new Map();
+      for (const r of histRows || []) {
+        const dk = toDateKey(r.attendance_date);
+        if (!dk) continue;
+        const key = `${uid}:${dk}`;
+        if (!mergedMap.has(key)) mergedMap.set(key, r);
+      }
+      for (const [dk, uidSet] of dprByDate.entries()) {
+        if (dk < startDate || dk > endDate) continue;
+        if (uidSet.has(uid)) {
+          const key = `${uid}:${dk}`;
+          const existing = mergedMap.get(key);
+          mergedMap.set(key, {
+            ...(existing || {}),
+            id: existing?.id || `dpr-${uid}-${dk}`,
+            user_id: uid,
+            attendance_date: dk,
+            attendance_status: 'Present',
+            total_working_hours: existing?.total_working_hours || 0,
+            is_dpr: true,
+          });
+        }
+      }
+
+      const cal = buildMonthlyCalendarAndStats({
+        monthStr,
+        employee: req.user,
+        attendanceRecords: [...mergedMap.values()],
+        leaveRequests: myLeaves,
+        holidays,
+        gujaratHolidays: [],
+        todayStr,
+      });
+
       const trendRows = [];
       let present = 0;
       let absent = 0;
       let onLeave = 0;
       let pending = 0;
 
-      for (let day = 1; day <= daysInMonth; day += 1) {
-        const dk = `${yy}-${String(mm).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-        const st = classifyEmployeeDprStatus({
-          dateStr: dk,
-          userId: uid,
-          dprByDate,
-          approvedLeaveMap,
-          holidaySet,
-          todayStr,
-          isPastCutoff,
-        });
-        if (st === 'Present') {
-          present += 1;
-          trendRows.push({ date: dk, label: dk.slice(5), present: 1, absent: 0, onLeave: 0, status: 'Present' });
-        } else if (st === 'Absent') {
-          absent += 1;
-          trendRows.push({ date: dk, label: dk.slice(5), present: 0, absent: 1, onLeave: 0, status: 'Absent' });
-        } else if (st === 'On Leave') {
-          onLeave += 1;
-          trendRows.push({ date: dk, label: dk.slice(5), present: 0, absent: 0, onLeave: 1, status: 'On Leave' });
-        } else if (st === 'Pending') {
+      for (const day of cal.days || []) {
+        if (day.date === todayStr && !isPastCutoff && day.category === 'absent') {
           pending += 1;
+          continue;
+        }
+        if (day.category === 'present') {
+          present += 1;
+          trendRows.push({ date: day.date, label: day.date.slice(5), present: 1, absent: 0, onLeave: 0, status: 'Present' });
+        } else if (day.category === 'absent') {
+          absent += 1;
+          trendRows.push({ date: day.date, label: day.date.slice(5), present: 0, absent: 1, onLeave: 0, status: 'Absent' });
+        } else if (day.category === 'leave') {
+          onLeave += 1;
+          trendRows.push({ date: day.date, label: day.date.slice(5), present: 0, absent: 0, onLeave: 1, status: 'On Leave' });
         }
       }
 
@@ -462,9 +501,7 @@ router.get('/user', requireAuth, requirePasswordChanged, async (req, res) => {
       return { present, absent, onLeave, pending, finalized, totalWorkingDays, pct, trendRows };
     };
 
-    const currentMonth = todayStr.slice(0, 7);
-    const curStats = computeMonthStats(currentMonth);
-    const selStats = selectedMonth === currentMonth ? curStats : computeMonthStats(selectedMonth);
+    const selStats = await computeMonthStats(selectedMonth);
 
     const statusBreakdown = [
       { name: 'Present', value: selStats.present, pct: roundPct(selStats.present, selStats.finalized) },
@@ -495,14 +532,14 @@ router.get('/user', requireAuth, requirePasswordChanged, async (req, res) => {
       authorizedProjects: [],
       authorizedProjectsMode: 'all',
       stats: {
-        presentDays: curStats.present,
-        absentDays: curStats.absent,
-        pendingDays: curStats.pending,
+        presentDays: selStats.present,
+        absentDays: selStats.absent,
+        pendingDays: selStats.pending,
         totalHours: 0,
-        totalRecords: curStats.finalized,
-        totalWorkingDays: curStats.totalWorkingDays,
-        attendancePercentage: curStats.pct,
-        monthlyAttendancePct: curStats.pct,
+        totalRecords: selStats.finalized,
+        totalWorkingDays: selStats.totalWorkingDays,
+        attendancePercentage: selStats.pct,
+        monthlyAttendancePct: selStats.pct,
         monthlyHours: 0,
         pendingLeaves: myLeaves.filter((l) => l.status === 'Pending').length,
         approvedLeaves: myLeaves.filter((l) => l.status === 'Approved').length,

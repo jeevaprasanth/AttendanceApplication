@@ -140,45 +140,85 @@ router.get('/calendar', requireAuth, requirePasswordChanged, async (req, res) =>
 
       const requestedUserId = String(req.query.userId || 'ALL').trim();
       if (!requestedUserId || requestedUserId.toUpperCase() === 'ALL') {
-        const [leaveRequests, dprByDate, dprCfg] = await Promise.all([
+        const [yStr, mStr] = monthStr.split('-');
+        const lastDay = new Date(Number(yStr), Number(mStr), 0).getDate();
+        const startDate = `${monthStr}-01`;
+        const endDate = `${monthStr}-${String(lastDay).padStart(2, '0')}`;
+
+        const [histRows, leaveRequests, dprByDate, dprCfg] = await Promise.all([
+          store.getAttendance({ startDate, endDate }),
           store.getLeaveRequests({}),
           loadDprLookupByDate(DPR_EFFECTIVE_DATE),
           getDprRuntimeConfig(),
         ]);
-        // Build DPR-only synthetic attendance rows (NO old Punch In/Out rows!)
-        const dprRows = [];
+
+        // Merge: preserve ALL existing Punch In/Out records unchanged,
+        // and add DPR Present only where no finalized Punch record already exists for (user_id, date).
+        const mergedMap = new Map();
+        for (const r of histRows || []) {
+          const dk = String(r.attendance_date || '').slice(0, 10);
+          const uid = Number(r.user_id);
+          if (!dk || !uid) continue;
+          const key = `${uid}:${dk}`;
+          if (!mergedMap.has(key)) mergedMap.set(key, r);
+        }
         for (const [dk, uidSet] of dprByDate.entries()) {
+          if (dk < startDate || dk > endDate) continue;
           for (const uid of uidSet) {
-            dprRows.push({
-              id: `dpr-${uid}-${dk}`,
-              user_id: uid,
+            const key = `${Number(uid)}:${dk}`;
+            const existing = mergedMap.get(key);
+            // From DPR_EFFECTIVE_DATE onwards, a valid DPR always makes effective status Present
+            // (resolving any conflicting Absent or incomplete-punch row without deleting stored records).
+            mergedMap.set(key, {
+              ...(existing || {}),
+              id: existing?.id || `dpr-${uid}-${dk}`,
+              user_id: Number(uid),
               attendance_date: dk,
               attendance_status: 'Present',
-              total_working_hours: 0,
+              total_working_hours: existing?.total_working_hours || 0,
+              is_dpr: true,
             });
           }
         }
+        const mergedRows = [...mergedMap.values()];
+
         const allCal = buildAllUsersMonthlyCalendar({
           monthStr,
           employees: users,
-          attendanceRecords: dprRows,
+          attendanceRecords: mergedRows,
           leaveRequests,
           holidays,
           gujaratHolidays: gujaratHolidays.holidays,
           todayStr: dprCfg.todayStr,
         });
-        // Zero out pre-migration dates (< 2026-12-29) and pending today before cutoff
+
+        // For today before DPR cutoff, show unsubmitted employees as Pending instead of Absent.
+        // Historical dates (< DPR_EFFECTIVE_DATE) remain completely untouched!
         if (Array.isArray(allCal.days)) {
+          let totalPresentDays = 0;
+          let totalAbsentDays = 0;
           for (const day of allCal.days) {
-            if (day.date < DPR_EFFECTIVE_DATE) {
-              day.presentCount = 0;
+            if (day.date === dprCfg.todayStr && !dprCfg.isPastCutoff) {
+              const pend = day.counts?.absent ?? day.absentCount ?? 0;
+              day.pendingCount = pend;
               day.absentCount = 0;
-              day.leaveCount = 0;
-              day.attendancePercentage = 0;
-            } else if (day.date === dprCfg.todayStr && !dprCfg.isPastCutoff) {
-              day.pendingCount = day.absentCount || 0;
-              day.absentCount = 0;
+              if (day.counts) {
+                day.counts.pendingCount = pend;
+                day.counts.absent = 0;
+              }
+              if (day.employees) {
+                day.employees.pending = day.employees.absent || [];
+                day.employees.absent = [];
+              }
+              totalPresentDays += Number(day.counts?.present || 0);
+            } else {
+              totalPresentDays += Number(day.counts?.present || 0);
+              totalAbsentDays += Number(day.counts?.absent || 0);
             }
+          }
+          if (allCal.summary) {
+            allCal.summary.presentCount = totalPresentDays;
+            allCal.summary.absentCount = totalAbsentDays;
           }
         }
 
@@ -206,29 +246,52 @@ router.get('/calendar', requireAuth, requirePasswordChanged, async (req, res) =>
       targetEmployee = picked;
     }
 
-    const [leaveRequests, dprByDate, dprCfg] = await Promise.all([
+    const [yStr, mStr] = monthStr.split('-');
+    const lastDay = new Date(Number(yStr), Number(mStr), 0).getDate();
+    const startDate = `${monthStr}-01`;
+    const endDate = `${monthStr}-${String(lastDay).padStart(2, '0')}`;
+
+    const [histRows, leaveRequests, dprByDate, dprCfg] = await Promise.all([
+      store.getAttendance({ userId: targetEmployee.id, startDate, endDate }),
       store.getLeaveRequests({ userId: targetEmployee.id }),
       loadDprLookupByDate(DPR_EFFECTIVE_DATE),
       getDprRuntimeConfig(),
     ]);
 
-    const dprRows = [];
+    // Merge: preserve ALL existing Punch In/Out records unchanged,
+    // and add DPR Present only where no finalized Punch record already exists for (user_id, date).
+    const mergedMap = new Map();
+    for (const r of histRows || []) {
+      const dk = String(r.attendance_date || '').slice(0, 10);
+      const uid = Number(r.user_id);
+      if (!dk || !uid) continue;
+      const key = `${uid}:${dk}`;
+      if (!mergedMap.has(key)) mergedMap.set(key, r);
+    }
     for (const [dk, uidSet] of dprByDate.entries()) {
+      if (dk < startDate || dk > endDate) continue;
       if (uidSet.has(Number(targetEmployee.id))) {
-        dprRows.push({
-          id: `dpr-${targetEmployee.id}-${dk}`,
+        const key = `${Number(targetEmployee.id)}:${dk}`;
+        const existing = mergedMap.get(key);
+        // From DPR_EFFECTIVE_DATE onwards, a valid DPR always makes effective status Present
+        // (resolving any conflicting Absent or incomplete-punch row without deleting stored records).
+        mergedMap.set(key, {
+          ...(existing || {}),
+          id: existing?.id || `dpr-${targetEmployee.id}-${dk}`,
           user_id: Number(targetEmployee.id),
           attendance_date: dk,
           attendance_status: 'Present',
-          total_working_hours: 0,
+          total_working_hours: existing?.total_working_hours || 0,
+          is_dpr: true,
         });
       }
     }
+    const mergedRows = [...mergedMap.values()];
 
     const calendar = buildMonthlyCalendarAndStats({
       monthStr,
       employee: targetEmployee,
-      attendanceRecords: dprRows,
+      attendanceRecords: mergedRows,
       leaveRequests,
       holidays,
       gujaratHolidays: gujaratHolidays.holidays,
@@ -240,12 +303,7 @@ router.get('/calendar', requireAuth, requirePasswordChanged, async (req, res) =>
       let absent = 0;
       let leave = 0;
       for (const day of calendar.days) {
-        if (day.date < DPR_EFFECTIVE_DATE) {
-          if (day.category === 'present' || day.category === 'absent') {
-            day.category = 'pre-migration';
-            day.statusLabel = '-';
-          }
-        } else if (day.date === dprCfg.todayStr && !dprCfg.isPastCutoff && day.category === 'absent') {
+        if (day.date === dprCfg.todayStr && !dprCfg.isPastCutoff && day.category === 'absent') {
           day.category = 'upcoming';
           day.statusLabel = 'Pending';
         }
@@ -258,6 +316,9 @@ router.get('/calendar', requireAuth, requirePasswordChanged, async (req, res) =>
       calendar.summary.presentDays = present;
       calendar.summary.absentDays = absent;
       calendar.summary.leaveDays = leave;
+      calendar.summary.totalPresentDays = present;
+      calendar.summary.totalAbsentDays = absent;
+      calendar.summary.totalLeaveDays = leave;
       calendar.summary.totalWorkingDays = totalMonthlyWorkingDays;
       calendar.summary.attendancePercentage = computeFullMonthAttendancePct(present, totalMonthlyWorkingDays);
     }

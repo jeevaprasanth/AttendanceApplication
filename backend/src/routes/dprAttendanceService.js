@@ -1,7 +1,7 @@
 import { getPool } from '../config/db.js';
 import { formatLocalDate, getWeeklyOffInfo } from '../utils/attendanceCalendar.js';
 
-export const DPR_EFFECTIVE_DATE = '2026-12-29';
+export const DPR_EFFECTIVE_DATE = '2026-12-30';
 
 export function toDateKey(v) {
   if (!v) return '';
@@ -153,10 +153,14 @@ export function classifyAllEmployeesForDate({
   let holiday = 0;
   let woff = 0;
 
+  const seenIds = new Set();
   for (const emp of employees) {
+    const uid = Number(emp.id);
+    if (!uid || seenIds.has(uid)) continue;
+    seenIds.add(uid);
     const status = classifyEmployeeDprStatus({
       dateStr,
-      userId: emp.id,
+      userId: uid,
       dprByDate,
       approvedLeaveMap,
       holidaySet,
@@ -172,7 +176,6 @@ export function classifyAllEmployeesForDate({
   }
 
   const total = present + absent + pending + onLeave;
-  const finalized = present + absent + onLeave;
   const roundPct = (p, w) => (w > 0 ? Math.min(100, Number(((p / w) * 100).toFixed(2))) : 0);
 
   return {
@@ -183,8 +186,9 @@ export function classifyAllEmployeesForDate({
     holiday,
     woff,
     total,
-    presentPct: roundPct(present, finalized),
-    absentPct: roundPct(absent, finalized),
-    leavePct: roundPct(onLeave, finalized),
+    presentPct: roundPct(present, total),
+    absentPct: roundPct(absent, total),
+    pendingPct: roundPct(pending, total),
+    leavePct: roundPct(onLeave, total),
   };
 }

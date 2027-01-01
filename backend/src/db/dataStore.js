@@ -677,6 +677,12 @@ export const store = {
       );
       const prev = existingRows[0];
       if (!prev) throw Object.assign(new Error('Leave request not found'), { statusCode: 404 });
+      if (prev.Status !== 'Pending') {
+        throw Object.assign(
+          new Error(`Request already reviewed (${prev.Status}).`),
+          { statusCode: 409 }
+        );
+      }
 
       const [allocRows] = await conn.query(
         'SELECT LeaveType, AllocatedDays FROM leave_type_allocations WHERE LeaveRequestId = ?',

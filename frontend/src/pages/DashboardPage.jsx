@@ -61,7 +61,7 @@ export default function DashboardPage({ onNavigate, onViewEmployee }) {
 
   const statCards = [
     {
-      label: 'Total Employees',
+      label: 'Total Users',
       value: stats.totalEmployees || 0,
       icon: Users,
       iconBg: 'bg-blue-50 text-[#2563EB]',

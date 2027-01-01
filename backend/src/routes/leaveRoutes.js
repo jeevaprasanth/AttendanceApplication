@@ -201,18 +201,15 @@ router.get('/', requireAuth, requirePasswordChanged, async (req, res) => {
 
     let balances = [];
     if (isAdmin) {
-      const assignedIds = await getAssignedUserIdsForManager(
-        req.user.id,
-        req.user.full_name || req.user.employee_name
-      );
-      // Strict manager-based isolation: show ONLY this manager's assigned team requests & balances
-      leaves = leaves.filter((l) => assignedIds.has(Number(l.user_id)));
-      for (const empId of assignedIds) {
-        await ensurePaidLeaveCycleAccrual(empId).catch(() => {});
-      }
+      // Shared multi-Admin Leave Management: ALL authorized Admins see ALL employee leave requests & balances
       const users = await store.getUsers();
-      balances = users
-        .filter((u) => u.role_name === 'USER' && assignedIds.has(Number(u.id)))
+      const eligibleUsers = users.filter((u) => u.role_name === 'USER');
+      for (const emp of eligibleUsers) {
+        await ensurePaidLeaveCycleAccrual(emp.id).catch(() => {});
+      }
+      const refreshedUsers = await store.getUsers();
+      balances = refreshedUsers
+        .filter((u) => u.role_name === 'USER')
         .map(sanitizeUser);
     }
 
@@ -456,23 +453,15 @@ router.patch('/:id/review', requireAuth, requirePasswordChanged, requireRole('AD
       return res.status(400).json({ error: 'Status must be Approved or Rejected.' });
     }
 
-    // Strict backend authorization: verify this leave request belongs to the logged-in manager
+    // Verify leave request exists (any authorized ADMIN may approve or reject!)
     const [[lvRow]] = await getPool().query(
-      'SELECT Id, UserId, ManagerUserId FROM leave_requests WHERE Id = ?',
+      'SELECT Id, UserId, Status FROM leave_requests WHERE Id = ?',
       [Number(req.params.id)]
     );
     if (!lvRow) return res.status(404).json({ error: 'Leave request not found' });
-
-    const assignedIds = await getAssignedUserIdsForManager(
-      req.user.id,
-      req.user.full_name || req.user.employee_name
-    );
-    const isOwner =
-      Number(lvRow.ManagerUserId) === Number(req.user.id) ||
-      assignedIds.has(Number(lvRow.UserId));
-    if (!isOwner) {
-      return res.status(403).json({
-        error: 'Forbidden: you can only review leave requests from your assigned employees.',
+    if (lvRow.Status !== 'Pending') {
+      return res.status(409).json({
+        error: `Request already reviewed (${lvRow.Status}).`,
       });
     }
 
@@ -483,10 +472,10 @@ router.patch('/:id/review', requireAuth, requirePasswordChanged, requireRole('AD
     });
     if (!updated) return res.status(404).json({ error: 'Leave request not found' });
 
-    // Live sync Leaves, Attendance, Calendar, DPR & Dashboards
-    emitAppSync({ scope: 'leaves', userIds: [updated.user_id, Number(req.user.id)] });
-    emitAppSync({ scope: 'attendance', userIds: [updated.user_id] });
-    emitAppSync({ scope: 'dpr', userIds: [updated.user_id] });
+    // Live sync Leaves, Attendance, Calendar, DPR & Dashboards across ALL Admins and the employee
+    emitAppSync({ scope: 'leaves' });
+    emitAppSync({ scope: 'attendance' });
+    emitAppSync({ scope: 'dpr' });
 
     // Real-time decision notification to the requesting employee
     emitToUser(Number(updated.user_id), 'comm:notification', {
@@ -530,6 +519,9 @@ router.patch('/balances/:userId', requireAuth, requirePasswordChanged, requireRo
     }
     const updated = await store.updateUser(req.params.userId, updates);
     if (!updated) return res.status(404).json({ error: 'User not found' });
+
+    // Sync updated leave balance immediately across ALL Admins and the employee
+    emitAppSync({ scope: 'leaves' });
 
     res.json({ user: sanitizeUser(updated) });
   } catch (err) {

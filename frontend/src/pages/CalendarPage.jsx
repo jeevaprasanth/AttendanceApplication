@@ -216,6 +216,21 @@ export default function CalendarPage({ navContext }) {
 
   useEffect(() => {
     loadCalendarAndHolidays(month, isAdmin ? selectedUserId || 'ALL' : '');
+
+    let timer = null;
+    const onDataChanged = (e) => {
+      const scope = e.detail?.scope;
+      if (!['dpr', 'attendance', 'leaves', 'holidays', 'users', 'reconnect'].includes(scope)) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadCalendarAndHolidays(month, isAdmin ? selectedUserId || 'ALL' : '');
+      }, 350);
+    };
+    window.addEventListener('attendflow:data-changed', onDataChanged);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('attendflow:data-changed', onDataChanged);
+    };
   }, [month, selectedUserId, isAdmin]);
 
   const isAllUsersView = Boolean(isAdmin && (data?.mode === 'all' || selectedUserId === 'ALL'));

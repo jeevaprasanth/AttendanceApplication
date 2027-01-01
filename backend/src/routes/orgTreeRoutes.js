@@ -35,10 +35,31 @@ function hasCycle(nodes) {
   return false;
 }
 
-// Update flexible Organization Tree Root (any active employee: Admin, Manager, or Employee!)
+// Resolve the single shared global Organization Tree owner ID (so all Admins view & edit the same tree!)
+async function resolveCanonicalTreeOwnerId(executor, fallbackAdminId) {
+  const [[nodeOwner]] = await executor.query(
+    `SELECT ManagerUserId, COUNT(*) AS cnt
+     FROM org_reporting_tree_nodes
+     GROUP BY ManagerUserId
+     ORDER BY cnt DESC, MAX(UpdatedAt) DESC
+     LIMIT 1`
+  );
+  if (nodeOwner?.ManagerUserId) return Number(nodeOwner.ManagerUserId);
+  const [[treeOwner]] = await executor.query(
+    `SELECT ManagerUserId
+     FROM org_reporting_trees
+     ORDER BY (RootUserId IS NOT NULL) DESC, UpdatedAt DESC
+     LIMIT 1`
+  );
+  if (treeOwner?.ManagerUserId) return Number(treeOwner.ManagerUserId);
+  return Number(fallbackAdminId);
+}
+
+// Update flexible Organization Tree Root (shared globally across all authorized Admins!)
 router.put('/root', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
-    const managerId = Number(req.user.id);
+    const authAdminId = Number(req.user.id);
+    const managerId = await resolveCanonicalTreeOwnerId(getPool(), authAdminId);
     const rawRoot = req.body?.root_user_id;
     const [[prevCfg]] = await getPool().query(
       'SELECT RootUserId FROM org_reporting_trees WHERE ManagerUserId = ? LIMIT 1',
@@ -115,10 +136,11 @@ router.put('/root', requireAuth, requireRole('ADMIN'), async (req, res) => {
   }
 });
 
-// Fetch Organization Reporting Tree (ADMIN-ONLY, NO automatic default root!)
+// Fetch SHARED Organization Reporting Tree (ADMIN-ONLY, task hover STRICTLY private per authenticated Admin!)
 router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
-    const managerId = Number(req.user.id);
+    const authAdminId = Number(req.user.id);
+    const managerId = await resolveCanonicalTreeOwnerId(getPool(), authAdminId);
 
     // Read explicitly saved root ONLY — never auto-assign logged-in Admin as root!
     const [[rootCfg]] = await getPool().query(
@@ -242,9 +264,9 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
           `SELECT dt.dpr_id, t.title
            FROM daily_progress_report_tasks dt
            INNER JOIN chat_tasks t ON t.id = dt.task_id
-           WHERE dt.dpr_id IN (?)
+           WHERE dt.dpr_id IN (?) AND t.created_by = ?
            ORDER BY t.title ASC`,
-          [chosenIds]
+          [chosenIds, authAdminId]
         );
         for (const tr of tRows) {
           if (!taskTitlesByDpr.has(tr.dpr_id)) taskTitlesByDpr.set(tr.dpr_id, []);
@@ -258,7 +280,7 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
       );
       const leaveSet = new Set(todayLeaves.map((l) => Number(l.UserId)));
 
-      // Fetch active assigned tasks (BOTH individual & group) for each employee even if today's DPR is missing
+      // Fetch active assigned tasks strictly created by the CURRENT authenticated Admin only!
       const activeTasksByUser = new Map();
       const [taskAssignRows] = await getPool().query(
         `SELECT a.assignee_user_id AS user_id, t.id AS task_id, t.title, t.due_date,
@@ -266,9 +288,9 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
          FROM chat_task_assignments a
          INNER JOIN chat_tasks t ON t.id = a.task_id
          LEFT JOIN chat_groups g ON g.id = t.group_id
-         WHERE a.assignee_user_id IN (?)
+         WHERE a.assignee_user_id IN (?) AND t.created_by = ?
          ORDER BY (a.status = 'Completed') ASC, t.due_date IS NULL ASC, t.due_date ASC, t.created_at DESC`,
-        [empIdList]
+        [empIdList, authAdminId]
       );
       for (const tr of taskAssignRows) {
         const uid = Number(tr.user_id);
@@ -435,21 +457,22 @@ router.get('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
   }
 });
 
-// Save logged-in Admin's PRIVATE unlimited-depth Organization Reporting Tree (transactional)
+// Save SHARED global Organization Reporting Tree (transactional, any authorized Admin)
 router.put('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
   try {
-    const managerId = Number(req.user.id);
+    const authAdminId = Number(req.user.id);
+    const managerId = await resolveCanonicalTreeOwnerId(getPool(), authAdminId);
     const rawNodes = Array.isArray(req.body?.nodes) ? req.body.nodes : null;
     if (!rawNodes) {
       return res.status(400).json({ error: 'Tree nodes array is required.' });
     }
 
-    const [[managerRow]] = await getPool().query(
+    const [[actorRow]] = await getPool().query(
       'SELECT Id, EmployeeName FROM users WHERE Id = ? AND IsDeleted = 0',
-      [managerId]
+      [authAdminId]
     );
-    if (!managerRow) {
-      return res.status(404).json({ error: 'Manager account not found.' });
+    if (!actorRow) {
+      return res.status(404).json({ error: 'Admin account not found.' });
     }
 
     const [[rootCfg]] = await getPool().query(
@@ -534,13 +557,13 @@ router.put('/my-tree', requireAuth, requireRole('ADMIN'), async (req, res) => {
     });
 
     await recordAuditLog({
-      actorUserId: managerId,
-      actorName: managerRow.EmployeeName,
+      actorUserId: authAdminId,
+      actorName: actorRow.EmployeeName,
       category: 'ADMIN_CHANGE',
       actionType: 'SAVE_ORG_TREE',
       targetType: 'org_reporting_tree_nodes',
       targetId: String(managerId),
-      summary: `Saved multi-level Organization Tree (${cleaned.length} employee node(s)).`,
+      summary: `Saved shared Organization Tree (${cleaned.length} employee node(s)).`,
     });
 
     emitAppSync({ scope: 'org-tree' });

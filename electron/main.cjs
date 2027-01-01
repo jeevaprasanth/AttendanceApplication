@@ -371,6 +371,28 @@ function refreshTrayMenu() {
         refreshTrayMenu();
       },
     },
+    {
+      label: 'Start AttendFlow with Windows',
+      type: 'checkbox',
+      checked: Boolean(app.getLoginItemSettings?.().openAtLogin),
+      click: (item) => {
+        try {
+          app.setLoginItemSettings({ openAtLogin: Boolean(item.checked) });
+        } catch {
+          // ignore on unsupported platforms
+        }
+        refreshTrayMenu();
+      },
+    },
+    {
+      label: 'Check for Updates',
+      click: () => {
+        if (autoUpdater) {
+          autoUpdater.checkForUpdates().catch(() => {});
+        }
+        showAndFocusMainWindow(null);
+      },
+    },
     { type: 'separator' },
     {
       label: 'Quit AttendFlow',
@@ -1093,6 +1115,10 @@ app.whenReady().then(() => {
     setTimeout(() => {
       autoUpdater.checkForUpdates().catch(() => {});
     }, 8000);
+    // Periodic automatic update check every 60 minutes
+    setInterval(() => {
+      autoUpdater.checkForUpdates().catch(() => {});
+    }, 60 * 60 * 1000);
   }
 
   const emitPowerEvent = (type) => {

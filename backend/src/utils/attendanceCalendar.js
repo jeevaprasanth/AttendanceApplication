@@ -31,7 +31,16 @@ export function formatLocalTime(d = new Date()) {
 
 export function isCompletedAttendance(att) {
   if (!att) return false;
-  return Boolean(att.punch_in_time && att.punch_out_time && isAttendedStatus(att.attendance_status));
+  if (!isAttendedStatus(att.attendance_status)) return false;
+  // Support DPR-based attendance records (which may not have punch_in_time / punch_out_time)
+  if (
+    att.is_dpr === true ||
+    att.remarks === 'DPR Submitted' ||
+    String(att.id || '').startsWith('dpr-')
+  ) {
+    return true;
+  }
+  return Boolean(att.punch_in_time && att.punch_out_time);
 }
 
 /**

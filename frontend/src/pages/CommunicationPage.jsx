@@ -262,6 +262,7 @@ export default function CommunicationPage() {
   const [groupName, setGroupName] = useState('');
   const [groupDesc, setGroupDesc] = useState('');
   const [selectedMembers, setSelectedMembers] = useState([]);
+  const [groupMemberSearch, setGroupMemberSearch] = useState('');
   const [bgModalOpen, setBgModalOpen] = useState(false);
   const [bgScope, setBgScope] = useState('all');
   const [schedModalOpen, setSchedModalOpen] = useState(false);
@@ -1042,6 +1043,7 @@ export default function CommunicationPage() {
       setGroupName('');
       setGroupDesc('');
       setSelectedMembers([]);
+      setGroupMemberSearch('');
       await loadConversations();
       setActiveTab('groups');
       handleSelectConv(res.conversationId);
@@ -1280,17 +1282,6 @@ export default function CommunicationPage() {
               Communication
             </h1>
             <div className="flex items-center gap-1 xl:gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setTasksPanelMode('all');
-                  setTasksPanelOpen(true);
-                }}
-                title="My Tasks & Team Tasks"
-                className="h-7 w-7 xl:h-8 xl:w-8 rounded-[8px] xl:rounded-[9px] border border-[#E2E8F0] dark:border-[#304363] text-[#475569] dark:text-[#CBD5E1] hover:text-[#2563EB] flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <ClipboardList className="w-3.5 h-3.5" />
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1802,7 +1793,7 @@ export default function CommunicationPage() {
                         className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-[#1E2E4A] flex items-center gap-2.5 text-[#0F172A] dark:text-[#F8FAFC] cursor-pointer"
                       >
                         <ClipboardList className="w-4 h-4 text-[#2563EB]" />
-                        <span>{t('nav.tasks', 'Tasks')}</span>
+                        <span>{isAdmin ? 'Assign Task / Tasks' : t('nav.tasks', 'Tasks')}</span>
                       </button>
                       <button
                         type="button"
@@ -1918,16 +1909,53 @@ export default function CommunicationPage() {
               ) : timeline.length === 0 ? (
                 <div className="text-center text-xs text-[#64748B] py-8">No messages yet. Say hello!</div>
               ) : (
-                timeline.map((item) => {
+                timeline.map((item, itemIdx) => {
+                  const rawTs = item.kind === 'call' ? item.data?.created_at : item.data?.created_at;
+                  const itemDateObj = rawTs ? new Date(String(rawTs).replace(' ', 'T')) : null;
+                  const dateKey =
+                    itemDateObj && !Number.isNaN(itemDateObj.getTime())
+                      ? `${itemDateObj.getFullYear()}-${String(itemDateObj.getMonth() + 1).padStart(2, '0')}-${String(itemDateObj.getDate()).padStart(2, '0')}`
+                      : '';
+                  const prevItem = itemIdx > 0 ? timeline[itemIdx - 1] : null;
+                  const prevRawTs = prevItem ? prevItem.data?.created_at : null;
+                  const prevDateObj = prevRawTs ? new Date(String(prevRawTs).replace(' ', 'T')) : null;
+                  const prevDateKey =
+                    prevDateObj && !Number.isNaN(prevDateObj.getTime())
+                      ? `${prevDateObj.getFullYear()}-${String(prevDateObj.getMonth() + 1).padStart(2, '0')}-${String(prevDateObj.getDate()).padStart(2, '0')}`
+                      : '';
+                  const showDateSep = Boolean(dateKey && dateKey !== prevDateKey);
+                  let dateSepLabel = '';
+                  if (showDateSep && itemDateObj) {
+                    const now = new Date();
+                    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                    const yest = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+                    const yestKey = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`;
+                    if (dateKey === todayKey) dateSepLabel = 'Today';
+                    else if (dateKey === yestKey) dateSepLabel = 'Yesterday';
+                    else {
+                      dateSepLabel = itemDateObj.toLocaleDateString('en-US', {
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric',
+                      });
+                    }
+                  }
+                  const dateSeparatorNode = showDateSep ? (
+                    <div key={`date-${dateKey}`} className="flex items-center justify-center my-2 select-none">
+                      <span className="px-3 py-0.5 rounded-full text-[10.5px] font-semibold bg-slate-100/95 dark:bg-[#1E2E4A] text-[#475569] dark:text-[#CBD5E1] border border-[#E2E8F0] dark:border-[#304363] shadow-xs">
+                        {dateSepLabel}
+                      </span>
+                    </div>
+                  ) : null;
+
                   if (item.kind === 'call') {
                     const c = item.data;
                     const isOutgoing = Number(c.initiator_user_id) === myId;
                     const dur = formatCallDuration(c.started_at, c.ended_at);
                     return (
-                      <div
-                        key={`call-${c.id}`}
-                        className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}
-                      >
+                      <React.Fragment key={`call-${c.id}`}>
+                        {dateSeparatorNode}
+                        <div className={`flex ${isOutgoing ? 'justify-end' : 'justify-start'}`}>
                         <button
                           type="button"
                           onClick={() => handleCallHistoryClick(c)}
@@ -1955,6 +1983,7 @@ export default function CommunicationPage() {
                           </div>
                         </button>
                       </div>
+                      </React.Fragment>
                     );
                   }
 
@@ -1974,10 +2003,9 @@ export default function CommunicationPage() {
                   }
 
                   return (
-                    <div
-                      key={`msg-${m.id}`}
-                      className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
-                    >
+                    <React.Fragment key={`msg-${m.id}`}>
+                      {dateSeparatorNode}
+                      <div className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
                       {!isMine && selectedConv.conversation_type === 'GROUP' && (
                         <button
                           type="button"
@@ -2174,6 +2202,7 @@ export default function CommunicationPage() {
                         </div>
                       )}
                     </div>
+                    </React.Fragment>
                   );
                 })
               )}
@@ -2690,23 +2719,77 @@ export default function CommunicationPage() {
               </div>
               <input required value={groupName} onChange={(e) => setGroupName(e.target.value)} placeholder="Group Name *" className="saas-input text-xs" />
               <input value={groupDesc} onChange={(e) => setGroupDesc(e.target.value)} placeholder="Description (optional)" className="saas-input text-xs" />
+              <div className="space-y-2">
+                <div className="relative flex items-center">
+                  <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={groupMemberSearch}
+                    onChange={(e) => setGroupMemberSearch(e.target.value)}
+                    placeholder="Search employees by name or employee ID..."
+                    className="saas-input text-xs !pl-9 !pr-8"
+                  />
+                  {groupMemberSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setGroupMemberSearch('')}
+                      aria-label="Clear search"
+                      className="absolute right-2.5 text-[#64748B] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                {selectedMembers.length > 0 && (
+                  <div className="text-[11px] font-medium text-[#2563EB] dark:text-[#93C5FD]">
+                    {selectedMembers.length} employee{selectedMembers.length === 1 ? '' : 's'} selected
+                  </div>
+                )}
+              </div>
               <div className="max-h-44 overflow-y-auto rounded-[10px] border border-[#E2E8F0] dark:border-[#2A3B59] divide-y divide-slate-100 dark:divide-[#24344F]">
-                {allEmployees.map((emp) => {
-                  const checked = selectedMembers.includes(emp.id);
-                  return (
-                    <label key={emp.id} className="flex items-center gap-2.5 px-3 py-2 text-xs cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() =>
-                          setSelectedMembers((p) => (checked ? p.filter((id) => id !== emp.id) : [...p, emp.id]))
-                        }
-                        className="accent-[#2563EB]"
-                      />
-                      <span>{emp.employee_name}</span>
-                    </label>
-                  );
-                })}
+                {(() => {
+                  const q = groupMemberSearch.trim().toLowerCase();
+                  const filtered = q
+                    ? allEmployees.filter((emp) => {
+                        const name = String(emp.employee_name || '').toLowerCase();
+                        const ps = String(emp.ps_number || '').toLowerCase();
+                        const idStr = String(emp.id || '').toLowerCase();
+                        return name.includes(q) || ps.includes(q) || idStr.includes(q);
+                      })
+                    : allEmployees;
+                  if (filtered.length === 0) {
+                    return (
+                      <div className="px-3 py-4 text-center text-xs text-[#64748B] dark:text-[#94A3B8]">
+                        No matching employees found.
+                      </div>
+                    );
+                  }
+                  return filtered.map((emp) => {
+                    const checked = selectedMembers.includes(emp.id);
+                    return (
+                      <label key={emp.id} className="flex items-center justify-between gap-2 px-3 py-2 text-xs cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1E2E4A]">
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelectedMembers((p) =>
+                                checked ? p.filter((id) => id !== emp.id) : p.includes(emp.id) ? p : [...p, emp.id]
+                              )
+                            }
+                            className="accent-[#2563EB] shrink-0"
+                          />
+                          <span className="truncate">{emp.employee_name}</span>
+                        </span>
+                        {emp.ps_number && (
+                          <span className="text-[10.5px] text-[#64748B] dark:text-[#94A3B8] tabular-nums shrink-0">
+                            {emp.ps_number}
+                          </span>
+                        )}
+                      </label>
+                    );
+                  });
+                })()}
               </div>
               <div className="flex justify-end gap-2">
                 <button type="button" onClick={() => setGroupModalOpen(false)} className="btn-secondary text-xs px-4">Cancel</button>

@@ -33,6 +33,7 @@ function formatDuration(sec) {
 export default function GlobalCallNotification() {
   const comm = useCommunication();
   const [selectedSourceId, setSelectedSourceId] = useState(null);
+  const [shareTab, setShareTab] = useState('windows'); // 'windows' | 'screens'
 
   if (!comm) return null;
 
@@ -43,15 +44,6 @@ export default function GlobalCallNotification() {
     remoteOnHold,
     switchCalls,
     dismissNoAnswer,
-    rcIncomingRequest,
-    rcPendingRequest,
-    rcActiveOwner,
-    rcActiveViewer,
-    requestRemoteControl,
-    allowRemoteControl,
-    denyRemoteControl,
-    revokeRemoteControl,
-    releaseRemoteControl,
     audioInputDevices,
     audioOutputDevices,
     selectedMicId,
@@ -88,8 +80,14 @@ export default function GlobalCallNotification() {
     localVideoRef,
   } = comm;
 
+  const windowSources = (displaySources || []).filter((s) => s.kind !== 'screen');
+  const screenSources = (displaySources || []).filter((s) => s.kind === 'screen');
+  const visibleSources = shareTab === 'screens' ? screenSources : windowSources;
+
   const handleConfirmShare = async () => {
-    const id = selectedSourceId || displaySources?.[0]?.id;
+    const id =
+      (visibleSources.some((s) => s.id === selectedSourceId) ? selectedSourceId : null) ||
+      visibleSources[0]?.id;
     if (!id) return;
     await selectAndStartScreenShare(id);
     setSelectedSourceId(null);
@@ -198,7 +196,6 @@ export default function GlobalCallNotification() {
                     ? `Connected · ${formatDuration(callSeconds)}`
                     : 'Calling...'}
                   {isScreenSharing && ' · You are sharing'}
-                  {(rcActiveOwner || rcActiveViewer) && ' · Remote Control Active'}
                 </div>
               </div>
             </div>
@@ -299,11 +296,6 @@ export default function GlobalCallNotification() {
                 You are sharing your screen
               </span>
             )}
-            {(rcActiveOwner || rcActiveViewer) && (
-              <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-amber-600 text-white text-[10.5px] font-bold shadow">
-                Remote Control Active
-              </span>
-            )}
           </div>
 
           {/* Held Call Switch Bar */}
@@ -319,31 +311,6 @@ export default function GlobalCallNotification() {
               >
                 Switch Call
               </button>
-            </div>
-          )}
-
-          {/* Remote Control Incoming Permission Banner (Screen Owner) */}
-          {rcIncomingRequest && (
-            <div className="px-4 py-2.5 bg-amber-950/90 border-t border-amber-700/70 flex items-center justify-between gap-2 text-xs shrink-0">
-              <span className="truncate text-amber-100">
-                <strong>{rcIncomingRequest.fromUser?.employee_name || 'Employee'}</strong> wants to control your screen.
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={denyRemoteControl}
-                  className="px-2.5 py-1 rounded-[7px] bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-semibold cursor-pointer"
-                >
-                  Deny
-                </button>
-                <button
-                  type="button"
-                  onClick={allowRemoteControl}
-                  className="px-2.5 py-1 rounded-[7px] bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
-                >
-                  Allow
-                </button>
-              </div>
             </div>
           )}
 
@@ -453,35 +420,6 @@ export default function GlobalCallNotification() {
                 </>
               )}
             </button>
-            {/* Remote Control Action Buttons */}
-            {rcActiveOwner && (
-              <button
-                type="button"
-                onClick={revokeRemoteControl}
-                className="h-10 px-3 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
-              >
-                Revoke Control
-              </button>
-            )}
-            {!isScreenSharing && hasRemoteVideo && !rcActiveViewer && (
-              <button
-                type="button"
-                disabled={rcPendingRequest}
-                onClick={requestRemoteControl}
-                className="h-10 px-3 rounded-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-[11px] font-semibold cursor-pointer"
-              >
-                {rcPendingRequest ? 'Waiting...' : 'Request Control'}
-              </button>
-            )}
-            {rcActiveViewer && (
-              <button
-                type="button"
-                onClick={releaseRemoteControl}
-                className="h-10 px-3 rounded-full bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold cursor-pointer"
-              >
-                Release Control
-              </button>
-            )}
             <button
               type="button"
               onClick={() => setCallMaximized((v) => !v)}
@@ -505,17 +443,19 @@ export default function GlobalCallNotification() {
         </div>
       )}
 
-      {/* 4. Electron Desktop Screen / Window Selection Modal */}
+      {/* 4. Electron Desktop Screen / Window Selection Modal (Two Clear Tabs: View-Only) */}
       {screenPickerOpen && (
         <div className="fixed inset-0 z-[10090] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-3xl max-h-[85vh] rounded-[20px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#304363] shadow-2xl flex flex-col overflow-hidden">
             <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#304363] flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                  Choose What to Share
+                  Choose What to Share (View-Only)
                 </h3>
                 <p className="text-[11.5px] text-[#64748B] dark:text-[#94A3B8]">
-                  Select an entire screen, application window, or the AttendFlow window
+                  {shareTab === 'screens'
+                    ? 'Share everything visible on the selected screen.'
+                    : 'Share only one selected application window.'}
                 </p>
               </div>
               <div className="flex items-center gap-1.5">
@@ -537,6 +477,40 @@ export default function GlobalCallNotification() {
               </div>
             </div>
 
+            {/* Two Clear Tabs */}
+            <div className="px-5 pt-3 border-b border-[#E2E8F0] dark:border-[#304363] flex items-center gap-2 bg-[#F8FAFC]/60 dark:bg-[#0F172A]/30">
+              <button
+                type="button"
+                onClick={() => {
+                  setShareTab('windows');
+                  setSelectedSourceId(windowSources[0]?.id || null);
+                }}
+                className={`px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                  shareTab === 'windows'
+                    ? 'border-[#2563EB] text-[#2563EB] dark:text-[#60A5FA]'
+                    : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
+                }`}
+              >
+                <AppWindow className="w-3.5 h-3.5" />
+                Application Windows ({windowSources.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShareTab('screens');
+                  setSelectedSourceId(screenSources[0]?.id || null);
+                }}
+                className={`px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
+                  shareTab === 'screens'
+                    ? 'border-[#2563EB] text-[#2563EB] dark:text-[#60A5FA]'
+                    : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-white'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                Entire Screen ({screenSources.length})
+              </button>
+            </div>
+
             <div className="flex-1 overflow-y-auto p-4">
               {screenPickerLoading ? (
                 <div className="h-48 flex flex-col items-center justify-center gap-2 text-xs text-[#64748B]">
@@ -554,14 +528,16 @@ export default function GlobalCallNotification() {
                     Try Again
                   </button>
                 </div>
-              ) : displaySources.length === 0 ? (
+              ) : visibleSources.length === 0 ? (
                 <div className="h-48 flex items-center justify-center text-xs text-[#64748B]">
-                  No capture sources available.
+                  {shareTab === 'screens'
+                    ? 'No monitors/screens detected.'
+                    : 'No shareable application windows detected.'}
                 </div>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                  {displaySources.map((src) => {
-                    const isSelected = (selectedSourceId || displaySources[0]?.id) === src.id;
+                  {visibleSources.map((src) => {
+                    const isSelected = (selectedSourceId || visibleSources[0]?.id) === src.id;
                     return (
                       <button
                         key={src.id}
@@ -620,12 +596,12 @@ export default function GlobalCallNotification() {
               </button>
               <button
                 type="button"
-                disabled={screenPickerLoading || displaySources.length === 0}
+                disabled={screenPickerLoading || visibleSources.length === 0}
                 onClick={handleConfirmShare}
                 className="h-9 px-4 rounded-[10px] bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <MonitorUp className="w-3.5 h-3.5" />
-                Share Selected
+                {shareTab === 'screens' ? 'Share Entire Screen' : 'Share This Window'}
               </button>
             </div>
           </div>

@@ -8,6 +8,8 @@ import {
   LogOut,
   Settings,
   ChevronRight,
+  Download,
+  RefreshCw,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { APP_CONNECTION_STATES, useConnection } from '../../context/ConnectionContext.jsx';
@@ -35,14 +37,33 @@ export default function TopHeader({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
+  const [updateState, setUpdateState] = useState(null);
+  const [updatePopupOpen, setUpdatePopupOpen] = useState(false);
+  const updateRef = useRef(null);
+
+  useEffect(() => {
+    const api = window?.electronAPI;
+    if (!api) return undefined;
+    api.getUpdateState?.().then((st) => {
+      if (st) setUpdateState(st);
+    }).catch(() => {});
+    const off = api.onUpdateEvent?.((st) => {
+      if (st) setUpdateState(st);
+    });
+    return () => {
+      if (typeof off === 'function') off();
+    };
+  }, []);
 
   useEffect(() => {
     const handleOutside = (e) => {
       if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+      if (updateRef.current && !updateRef.current.contains(e.target)) setUpdatePopupOpen(false);
     };
     const handleKey = (e) => {
       if (e.key === 'Escape') {
         setMenuOpen(false);
+        setUpdatePopupOpen(false);
       }
     };
     document.addEventListener('mousedown', handleOutside);
@@ -52,6 +73,9 @@ export default function TopHeader({
       window.removeEventListener('keydown', handleKey);
     };
   }, []);
+
+  const hasAppUpdate =
+    updateState && ['available', 'downloading', 'downloaded'].includes(updateState.status);
 
   const routeMeta = getNavRouteMeta(isAdmin, activePage);
 
@@ -178,6 +202,89 @@ export default function TopHeader({
                   : t('common.serverUnavailable', 'Server Unavailable')}
           </span>
         </button>
+
+        {hasAppUpdate && (
+          <div ref={updateRef} className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setUpdatePopupOpen((v) => !v)}
+              className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[12px] border border-blue-300 dark:border-blue-500/50 bg-blue-50/90 dark:bg-blue-950/50 text-[#1D4ED8] dark:text-[#93C5FD] text-[11px] font-semibold cursor-pointer motion-safe:animate-pulse"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span className="whitespace-nowrap hidden sm:inline">
+                {updateState.status === 'downloaded'
+                  ? `Update Ready (v${updateState.availableVersion || ''})`
+                  : updateState.status === 'downloading'
+                  ? `Downloading Update: ${updateState.progress || 0}%`
+                  : `Application Update Available (v${updateState.availableVersion || ''})`}
+              </span>
+            </button>
+            {updatePopupOpen && (
+              <div className="absolute right-0 top-11 z-50 w-72 rounded-[14px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#2A3B59] shadow-2xl p-4 space-y-3 text-xs">
+                <div className="font-bold text-[#0F172A] dark:text-[#F8FAFC] flex items-center gap-1.5">
+                  <RefreshCw className={`w-3.5 h-3.5 text-[#2563EB] ${updateState.status === 'downloading' ? 'animate-spin' : ''}`} />
+                  {updateState.status === 'downloaded'
+                    ? 'Update Ready to Install'
+                    : updateState.status === 'downloading'
+                    ? 'Downloading Update'
+                    : 'Application Update Available'}
+                </div>
+                <div className="space-y-1 text-[11.5px] text-[#475569] dark:text-[#CBD5E1]">
+                  <div className="flex justify-between">
+                    <span>Current Version:</span>
+                    <span className="font-semibold">v{updateState.currentVersion}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Available Version:</span>
+                    <span className="font-semibold text-[#2563EB] dark:text-[#93C5FD]">v{updateState.availableVersion}</span>
+                  </div>
+                </div>
+                {updateState.status === 'downloading' && (
+                  <div className="space-y-1">
+                    <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
+                      <div
+                        className="h-full bg-[#2563EB] transition-all"
+                        style={{ width: `${Math.min(100, Math.max(0, Number(updateState.progress || 0)))}%` }}
+                      />
+                    </div>
+                    <div className="text-[10.5px] text-[#64748B] text-right tabular-nums">
+                      {updateState.progress || 0}%
+                    </div>
+                  </div>
+                )}
+                {updateState.error && (
+                  <div className="text-[11px] text-rose-600">{updateState.error}</div>
+                )}
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setUpdatePopupOpen(false)}
+                    className="btn-secondary text-[11px] px-3 h-8"
+                  >
+                    Later
+                  </button>
+                  {updateState.status === 'downloaded' ? (
+                    <button
+                      type="button"
+                      onClick={() => window?.electronAPI?.installUpdate?.()}
+                      className="btn-primary text-[11px] px-3 h-8"
+                    >
+                      Restart and Update
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => window?.electronAPI?.checkForUpdates?.()}
+                      className="btn-primary text-[11px] px-3 h-8"
+                    >
+                      Download / Retry
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="hidden xl:flex items-center gap-2 h-9 px-3.5 rounded-[12px] bg-[#F5F8FF]/90 dark:bg-[#1A2942] border border-[#DBE6FC] dark:border-[#304363] text-xs font-medium text-[#64748B] dark:text-[#A8B6CC] shadow-xs">
           <Calendar className="w-3.5 h-3.5 text-[#4F6DF5] dark:text-[#5B7CFA] shrink-0" />

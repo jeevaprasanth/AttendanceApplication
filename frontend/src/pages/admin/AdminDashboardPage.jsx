@@ -53,6 +53,7 @@ const CHART_TOOLTIP_STYLE = {
 
 const STATUS_COLORS = {
   Present: '#10B981',
+  Pending: '#F59E0B',
   'On Leave': '#2563EB',
   Absent: '#EF4444',
 };
@@ -87,6 +88,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
 
   const activeStatusColors = {
     Present: chartPalette.green,
+    Pending: chartPalette.amber,
     'On Leave': chartPalette.blue,
     Absent: chartPalette.red,
   };
@@ -185,7 +187,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
 
   const kpiCards = [
     {
-      label: 'Total Employees',
+      label: 'Total Users',
       value: s.totalEmployees || 0,
       icon: Users,
       iconBg: 'bg-blue-50 text-[#2563EB] border-blue-200/70',
@@ -387,9 +389,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
               <div className="px-2.5 py-1 rounded-[10px] bg-[#F8FAFC] dark:bg-[#1C2B45] border border-[#E2E8F0] dark:border-[#304363] text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] tabular-nums">
                 {data.currentMonth || String(data.activeDate || '').slice(0, 7)} · {monthlyPct}% Rate
               </div>
-              <div className="px-2.5 py-1 rounded-[10px] bg-blue-50/70 dark:bg-blue-950/40 border border-blue-200/70 dark:border-blue-800/40 text-xs font-semibold text-[#2563EB] dark:text-[#93C5FD] tabular-nums">
-                {Number(s.monthlyHours || 0).toFixed(1)} hrs
-              </div>
+              
             </div>
           </div>
 
@@ -478,7 +478,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
                 </PieChart>
               </ChartContainer>
 
-              <div className="grid grid-cols-3 gap-2 pt-3 border-t border-[#E2E8F0]">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-[#E2E8F0]">
                 {statusBreakdown.map((item) => (
                   <div key={item.name} className="text-center min-w-0">
                     <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#64748B] truncate max-w-full">
@@ -506,7 +506,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
           <div className="flex items-center justify-between gap-2 mb-3">
             <div className="min-w-0">
               <h3 className="text-base font-semibold text-[#0F172A]">Department Attendance</h3>
-              <p className="text-[11px] text-[#64748B] mt-0.5">{data.activeDate} · Present / Absent / On Leave</p>
+              <p className="text-[11px] text-[#64748B] mt-0.5">{data.activeDate} · Present / Pending / Absent / On Leave</p>
             </div>
             <div className="w-9 h-9 icon-3d-badge bg-blue-50 border border-blue-200/70 text-[#2563EB] flex items-center justify-center shrink-0">
               <Building2 className="w-4 h-4" />
@@ -545,6 +545,7 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
                   <Tooltip contentStyle={tooltipStyle} />
                   <Legend wrapperStyle={{ fontSize: '11px', color: chartPalette.axis }} />
                   <Bar dataKey="present" name="Present" stackId="dept" fill={chartPalette.green} barSize={14} />
+                  <Bar dataKey="pending" name="Pending" stackId="dept" fill={chartPalette.amber} barSize={14} />
                   <Bar dataKey="onLeave" name="On Leave" stackId="dept" fill={chartPalette.blue} barSize={14} />
                   <Bar dataKey="absent" name="Absent" stackId="dept" fill={chartPalette.red} barSize={14} radius={[0, 4, 4, 0]} />
                 </BarChart>
@@ -555,10 +556,10 @@ export default function AdminDashboardPage({ onNavigate, navContext }) {
                   <div key={dept.department} className="flex items-center justify-between text-xs gap-2">
                     <span className="font-medium text-[#0F172A] truncate">
                       {dept.department}{' '}
-                      <span className="text-[#64748B]">({dept.employees} staff)</span>
+                      <span className="text-[#64748B]">({dept.present}/{dept.totalApplicable ?? dept.employees} staff)</span>
                     </span>
                     <span className="font-bold text-[#10B981] tabular-nums shrink-0">
-                      {dept.attendancePct}%
+                      {Number(dept.attendancePct || 0).toFixed(2)}%
                     </span>
                   </div>
                 ))}

@@ -470,47 +470,10 @@ export function initCommunicationSocket(httpServer) {
       });
     });
 
-    // Immediate Stop Screen Share sync (clears stale frames & revokes remote control)
+    // Immediate Stop Screen Share sync (VIEW-ONLY screen sharing; clears stale frames)
     socket.on('screen:stopped', ({ callId, toUserId }) => {
       if (!toUserId) return;
       emitToUser(toUserId, 'screen:stopped', {
-        callId: Number(callId),
-        fromUserId: userId,
-      });
-    });
-
-    // Permission-based Remote Screen Control signaling (explicit owner approval required)
-    socket.on('rc:request', ({ callId, toUserId }) => {
-      if (!toUserId) return;
-      emitToUser(toUserId, 'rc:request', {
-        callId: Number(callId),
-        fromUser: socket.user,
-      });
-    });
-    socket.on('rc:allow', ({ callId, toUserId }) => {
-      if (!toUserId) return;
-      emitToUser(toUserId, 'rc:allow', {
-        callId: Number(callId),
-        fromUserId: userId,
-      });
-    });
-    socket.on('rc:deny', ({ callId, toUserId }) => {
-      if (!toUserId) return;
-      emitToUser(toUserId, 'rc:deny', {
-        callId: Number(callId),
-        fromUserId: userId,
-      });
-    });
-    socket.on('rc:revoke', ({ callId, toUserId }) => {
-      if (!toUserId) return;
-      emitToUser(toUserId, 'rc:revoke', {
-        callId: Number(callId),
-        fromUserId: userId,
-      });
-    });
-    socket.on('rc:release', ({ callId, toUserId }) => {
-      if (!toUserId) return;
-      emitToUser(toUserId, 'rc:release', {
         callId: Number(callId),
         fromUserId: userId,
       });

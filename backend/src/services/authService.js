@@ -5,14 +5,15 @@ import { store } from '../db/dataStore.js';
 import { getPool } from '../config/db.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'cpsc-enterprise-attendance-jwt-secret-2026';
-const REFRESH_TTL_DAYS = 90;
+const REFRESH_TTL_DAYS = 365;
 
 function hashRefreshToken(rawToken) {
   return crypto.createHash('sha256').update(String(rawToken || '')).digest('hex');
 }
 
 function toSqlDateTime(dateObj) {
-  return dateObj.toISOString().slice(0, 19).replace('T', ' ');
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${dateObj.getFullYear()}-${pad(dateObj.getMonth() + 1)}-${pad(dateObj.getDate())} ${pad(dateObj.getHours())}:${pad(dateObj.getMinutes())}:${pad(dateObj.getSeconds())}`;
 }
 
 /**

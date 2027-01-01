@@ -336,7 +336,19 @@ export default function UserLeavePage({ navContext }) {
                     </td>
                     <td className="text-xs text-[#64748B]">{l.review_comment || '—'}</td>
                     <td className="text-right">
-                      <StatusBadge status={l.status} />
+                      <div className="inline-flex flex-col items-end gap-0.5">
+                        <StatusBadge status={l.status} />
+                        {l.status === 'Approved' && (
+                          <span className="text-[10.5px] font-medium text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
+                            Approved By: {l.reviewer_name || 'Reviewer unavailable'}
+                          </span>
+                        )}
+                        {l.status === 'Rejected' && (
+                          <span className="text-[10.5px] font-medium text-rose-700 dark:text-rose-300 whitespace-nowrap">
+                            Rejected By: {l.reviewer_name || 'Reviewer unavailable'}
+                          </span>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
