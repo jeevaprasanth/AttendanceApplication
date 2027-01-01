@@ -892,7 +892,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                   type="button"
                   onClick={() => {
                     setZoomMode('manual');
-                    setManualZoom((z) => Math.max(0.35, Number((z - 0.1).toFixed(2))));
+                    setManualZoom((z) => Math.max(0.2, Number((z - 0.1).toFixed(2))));
                   }}
                   title="Zoom out"
                   className="h-7 w-7 rounded-[8px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#1A2942] text-[#334155] dark:text-[#E2E8F0] flex items-center justify-center hover:bg-slate-50 cursor-pointer"
@@ -906,7 +906,7 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
                   type="button"
                   onClick={() => {
                     setZoomMode('manual');
-                    setManualZoom((z) => Math.min(1.25, Number((z + 0.1).toFixed(2))));
+                    setManualZoom((z) => Math.min(3, Number((z + 0.1).toFixed(2))));
                   }}
                   title="Zoom in"
                   className="h-7 w-7 rounded-[8px] border border-[#CBD5E1] dark:border-[#304363] bg-white dark:bg-[#1A2942] text-[#334155] dark:text-[#E2E8F0] flex items-center justify-center hover:bg-slate-50 cursor-pointer"
@@ -944,7 +944,15 @@ export default function OrganizationReportingTree({ reloadTrigger = 0 }) {
 
             <div
               ref={treeViewportRef}
-              className="p-4 sm:p-6 w-full overflow-x-hidden flex justify-center"
+              onWheel={(e) => {
+                if (!(e.ctrlKey || e.metaKey)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setZoomMode('manual');
+                const delta = e.deltaY < 0 ? 0.1 : -0.1;
+                setManualZoom((z) => Math.min(3, Math.max(0.2, Number((z + delta).toFixed(2)))));
+              }}
+              className="p-4 sm:p-6 w-full overflow-auto flex justify-center"
               style={{
                 minHeight:
                   naturalSize.height > 0

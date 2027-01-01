@@ -497,12 +497,13 @@ export function buildAllUsersMonthlyCalendar({
   }
 
   const workingDays = totalMonthlyWorkingDays;
-  const presentDays = completedCalendarWorkingDays;
+  // Count unique calendar dates where at least one eligible employee was marked Present
+  const presentDays = days.filter((day) => Number(day.counts?.present || 0) > 0).length;
   const remainingDays = Math.max(0, workingDays - presentDays);
   const totalPossibleAttendanceDays = workingDays * eligibleEmployees.length;
   const attendancePercentage =
     totalPossibleAttendanceDays > 0
-      ? Number(Math.min(100, (totalActualEmployeePresentDays / totalPossibleAttendanceDays) * 100).toFixed(1))
+      ? Math.min(100, Number(((totalActualEmployeePresentDays / totalPossibleAttendanceDays) * 100).toFixed(2)))
       : 0;
 
   return {

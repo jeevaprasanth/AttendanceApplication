@@ -154,55 +154,8 @@ export default function TopHeader({
         />
       </div>
 
-      {/* Right Controls: Connection Status + Current Date + Username + User Avatar */}
+      {/* Right Controls: Update Indicator + Current Date + Username + User Avatar */}
       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-        <button
-          type="button"
-          onClick={() => {
-            if (connectionStatus !== APP_CONNECTION_STATES.CONNECTED) {
-              reconnectNow();
-            }
-          }}
-          title={
-            connectionStatus === APP_CONNECTION_STATES.CONNECTED
-              ? 'Server Connected'
-              : connectionStatus === APP_CONNECTION_STATES.SESSION_EXPIRED
-                ? 'Session Expired'
-                : connectionStatus === APP_CONNECTION_STATES.RECONNECTING
-                  ? 'Reconnecting to AttendFlow server...'
-                  : connectionStatus === APP_CONNECTION_STATES.CONNECTING
-                    ? 'Connecting to AttendFlow server...'
-                    : 'Server temporarily unavailable. Click to retry.'
-          }
-          className={`hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-[12px] border text-[11px] font-semibold transition-colors shrink-0 ${
-            connectionStatus === APP_CONNECTION_STATES.CONNECTED
-              ? 'bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200/80 dark:border-emerald-500/30 text-emerald-700 dark:text-[#34D399] cursor-default'
-              : connectionStatus === APP_CONNECTION_STATES.SESSION_EXPIRED
-                ? 'bg-rose-50 dark:bg-rose-500/15 border-rose-200 dark:border-rose-500/35 text-rose-700 dark:text-[#FB7185] cursor-default'
-                : 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/35 text-amber-700 dark:text-[#FBBF24] cursor-pointer hover:bg-amber-100/80'
-          }`}
-        >
-          <span
-            className={`w-2 h-2 rounded-full shrink-0 ${
-              connectionStatus === APP_CONNECTION_STATES.CONNECTED
-                ? 'bg-[#10B981]'
-                : connectionStatus === APP_CONNECTION_STATES.SESSION_EXPIRED
-                  ? 'bg-rose-500'
-                  : 'bg-amber-500 animate-pulse'
-            }`}
-          />
-          <span className="hidden xl:inline whitespace-nowrap">
-            {connectionStatus === APP_CONNECTION_STATES.CONNECTED
-              ? t('common.connected', 'Connected')
-              : connectionStatus === APP_CONNECTION_STATES.SESSION_EXPIRED
-                ? t('common.sessionExpired', 'Session Expired')
-                : connectionStatus === APP_CONNECTION_STATES.RECONNECTING ||
-                    connectionStatus === APP_CONNECTION_STATES.CONNECTING
-                  ? t('common.reconnecting', 'Reconnecting...')
-                  : t('common.serverUnavailable', 'Server Unavailable')}
-          </span>
-        </button>
-
         {hasAppUpdate && (
           <div ref={updateRef} className="relative shrink-0">
             <button

@@ -173,6 +173,8 @@ export default function DprMonitoringTab({ initialDate = '', initialEmployeeId =
       'Work Description',
       'Submitted Time',
       'Project Status',
+      'Today Task Status',
+      'Activity',
       'Attendance Status',
     ];
     const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -186,6 +188,8 @@ export default function DprMonitoringTab({ initialDate = '', initialEmployeeId =
       r.work_description || '-',
       fmtTime(r.submitted_at),
       r.project_status || '-',
+      r.today_task_status || '-',
+      r.activity_name || '-',
       r.attendance_status || '-',
     ]);
     const csv = [header.map(esc).join(','), ...rows.map((row) => row.map(esc).join(','))].join('\n');
@@ -357,6 +361,7 @@ export default function DprMonitoringTab({ initialDate = '', initialEmployeeId =
                   <th className="text-left">Work Description</th>
                   <th className="text-left">Submitted Time</th>
                   <th className="text-left">Project Status</th>
+                  <th className="text-left">Today Task Status</th>
                   <th className="text-left">Activity</th>
                   <th className="text-right">Attendance Status</th>
                 </tr>
@@ -392,6 +397,7 @@ export default function DprMonitoringTab({ initialDate = '', initialEmployeeId =
                     </td>
                     <td className="tabular-nums text-[#64748B] whitespace-nowrap">{fmtTime(r.submitted_at)}</td>
                     <td className="font-medium text-[#334155] dark:text-[#CBD5E1] whitespace-nowrap">{r.project_status || '-'}</td>
+                    <td className="font-medium text-[#334155] dark:text-[#CBD5E1] whitespace-nowrap">{r.today_task_status || '-'}</td>
                     <td className="text-[#475569] dark:text-[#CBD5E1] whitespace-nowrap">{r.activity_name || '-'}</td>
                     <td className="text-right whitespace-nowrap">
                       <StatusBadge status={r.attendance_status} />

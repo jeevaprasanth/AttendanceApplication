@@ -557,15 +557,52 @@ router.patch('/:taskId', async (req, res, next) => {
     }
 
     const title = req.body.title !== undefined ? String(req.body.title).trim() : task.title;
+    if (!title) return res.status(400).json({ error: 'Task title is required.' });
     const description = req.body.description !== undefined ? String(req.body.description).trim() || null : task.description;
     const priority = req.body.priority && VALID_PRIORITIES.has(String(req.body.priority)) ? String(req.body.priority) : task.priority;
+    const status = req.body.status && VALID_STATUSES.has(String(req.body.status)) ? String(req.body.status) : task.status;
     const startDate = req.body.start_date !== undefined ? (req.body.start_date ? String(req.body.start_date).slice(0, 10) : null) : task.start_date;
     const dueDate = req.body.due_date !== undefined ? (req.body.due_date ? String(req.body.due_date).slice(0, 10) : null) : task.due_date;
 
     await getPool().query(
-      `UPDATE chat_tasks SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ? WHERE id = ?`,
-      [title, description, priority, startDate, dueDate, taskId]
+      `UPDATE chat_tasks SET title = ?, description = ?, priority = ?, status = ?, start_date = ?, due_date = ? WHERE id = ?`,
+      [title, description, priority, status, startDate, dueDate, taskId]
     );
+
+    // Optionally synchronize assigned employees without duplicating or losing existing assignment data
+    if (Array.isArray(req.body.assignee_user_ids)) {
+      const desiredIds = [...new Set(req.body.assignee_user_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+      const [existingAssign] = await getPool().query(
+        'SELECT id, assignee_user_id FROM chat_task_assignments WHERE task_id = ?',
+        [taskId]
+      );
+      const existingSet = new Set(existingAssign.map((a) => Number(a.assignee_user_id)));
+      const desiredSet = new Set(desiredIds);
+
+      for (const idToAdd of desiredIds) {
+        if (!existingSet.has(idToAdd)) {
+          await getPool().query(
+            `INSERT INTO chat_task_assignments (task_id, assignee_user_id, status)
+             VALUES (?, ?, ?)`,
+            [taskId, idToAdd, status]
+          );
+        }
+      }
+      if (desiredIds.length > 0) {
+        for (const row of existingAssign) {
+          if (!desiredSet.has(Number(row.assignee_user_id))) {
+            await getPool().query('DELETE FROM chat_task_assignments WHERE id = ?', [row.id]);
+          }
+        }
+      }
+    }
+
+    if (req.body.status && VALID_STATUSES.has(String(req.body.status))) {
+      await getPool().query(
+        'UPDATE chat_task_assignments SET status = ? WHERE task_id = ?',
+        [status, taskId]
+      );
+    }
 
     const [assignees] = await getPool().query('SELECT assignee_user_id FROM chat_task_assignments WHERE task_id = ?', [taskId]);
     for (const a of assignees) {

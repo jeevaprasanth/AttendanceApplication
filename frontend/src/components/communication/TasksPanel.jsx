@@ -67,8 +67,9 @@ export default function TasksPanel({
   const [commentText, setCommentText] = useState('');
   const [submittingComment, setSubmittingComment] = useState(false);
 
-  // Create modal state
+  // Create / Edit modal state
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState(null);
   const [creating, setCreating] = useState(false);
   const [formTitle, setFormTitle] = useState('');
   const [formDesc, setFormDesc] = useState('');
@@ -77,7 +78,9 @@ export default function TasksPanel({
   const [formStart, setFormStart] = useState('');
   const [formDue, setFormDue] = useState('');
   const [formAssignees, setFormAssignees] = useState([]);
-  const [formFile, setFormFile] = useState(null);
+  const [assigneeSearch, setAssigneeSearch] = useState('');
+  const [pendingDeleteTask, setPendingDeleteTask] = useState(null);
+  const [deletingTask, setDeletingTask] = useState(false);
 
   const isGroup = conversation?.conversation_type === 'GROUP';
 
@@ -152,9 +155,35 @@ export default function TasksPanel({
     setFormStatus('Not Started');
     setFormStart('');
     setFormDue('');
-    setFormFile(null);
+    setEditingTaskId(null);
+    setAssigneeSearch('');
     if (conversation && !isGroup && conversation.other_user_id) {
       setFormAssignees([Number(conversation.other_user_id)]);
+    } else {
+      setFormAssignees([]);
+    }
+    setCreateOpen(true);
+  };
+
+  const openEditModal = (t) => {
+    setEditingTaskId(Number(t.task_id));
+    setFormTitle(t.title || '');
+    setFormDesc(t.description || '');
+    setFormPriority(t.priority || 'Medium');
+    setFormStatus(t.status || t.task_status || 'Not Started');
+    setFormStart(t.start_date ? String(t.start_date).slice(0, 10) : '');
+    setFormDue(t.due_date ? String(t.due_date).slice(0, 10) : '');
+    setAssigneeSearch('');
+    // Pre-fill all employees currently assigned to this same task_id
+    const relatedIds = [...new Set(
+      tasks
+        .filter((row) => Number(row.task_id) === Number(t.task_id) && row.assignee_user_id)
+        .map((row) => Number(row.assignee_user_id))
+    )];
+    if (relatedIds.length > 0) {
+      setFormAssignees(relatedIds);
+    } else if (t.assignee_user_id) {
+      setFormAssignees([Number(t.assignee_user_id)]);
     } else {
       setFormAssignees([]);
     }
@@ -172,7 +201,7 @@ export default function TasksPanel({
       showToast('Task title is required.', 'error');
       return;
     }
-    if (!conversation?.id) {
+    if (!editingTaskId && !conversation?.id) {
       showToast('Open a Group or Private Chat to assign a task.', 'error');
       return;
     }
@@ -180,12 +209,28 @@ export default function TasksPanel({
       showToast('Select at least one employee.', 'error');
       return;
     }
-    if (formFile && formFile.size > 100 * 1024 * 1024) {
-      showToast('Attachment exceeds the 100 MB limit.', 'error');
-      return;
-    }
     setCreating(true);
     try {
+      if (editingTaskId) {
+        await apiRequest(`/communication/tasks/${editingTaskId}`, {
+          method: 'PATCH',
+          body: {
+            title: formTitle.trim(),
+            description: formDesc.trim(),
+            priority: formPriority,
+            status: formStatus,
+            start_date: formStart || null,
+            due_date: formDue || null,
+            assignee_user_ids: formAssignees,
+          },
+        });
+        showToast('Task updated successfully.', 'success');
+        setCreateOpen(false);
+        setEditingTaskId(null);
+        loadTasks();
+        return;
+      }
+
       const fd = new FormData();
       fd.append('conversation_id', String(conversation.id));
       if (conversation.group_id) fd.append('group_id', String(conversation.group_id));
@@ -196,7 +241,6 @@ export default function TasksPanel({
       if (formStart) fd.append('start_date', formStart);
       if (formDue) fd.append('due_date', formDue);
       fd.append('assignee_user_ids', JSON.stringify(formAssignees));
-      if (formFile) fd.append('attachment', formFile);
 
       const res = await fetch(`${getApiBase()}/communication/tasks`, {
         method: 'POST',
@@ -211,7 +255,7 @@ export default function TasksPanel({
       setTab('manage');
       loadTasks();
     } catch (err) {
-      showToast(err?.message || 'Failed to create task.', 'error');
+      showToast(err?.message || (editingTaskId ? 'Failed to update task.' : 'Failed to create task.'), 'error');
     } finally {
       setCreating(false);
     }
@@ -229,18 +273,24 @@ export default function TasksPanel({
     }
   };
 
-  const handleDeleteTask = async (taskId, title) => {
-    if (!window.confirm(`Delete task "${title}"? Historical DPR records linked to this task will be preserved.`)) {
-      return;
-    }
+  const handleDeleteTask = (taskId, title) => {
+    setPendingDeleteTask({ taskId, title });
+  };
+
+  const confirmDeleteTask = async () => {
+    if (!pendingDeleteTask || deletingTask) return;
+    setDeletingTask(true);
     try {
-      await apiRequest(`/communication/tasks/${taskId}`, {
+      await apiRequest(`/communication/tasks/${pendingDeleteTask.taskId}`, {
         method: 'DELETE',
       });
-      showToast('Task deleted.', 'info');
+      showToast('Task deleted successfully.', 'success');
+      setPendingDeleteTask(null);
       loadTasks();
     } catch (err) {
       showToast(err?.message || 'Failed to delete task.', 'error');
+    } finally {
+      setDeletingTask(false);
     }
   };
 
@@ -493,13 +543,22 @@ export default function TasksPanel({
                           </button>
                         )}
                         {Number(t.created_by) === Number(user?.id) && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteTask(t.task_id, t.title)}
-                            className="h-7 px-2.5 rounded-[8px] bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 text-[11px] font-semibold cursor-pointer"
-                          >
-                            Delete Task
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(t)}
+                              className="h-7 px-2.5 rounded-[8px] bg-blue-50 dark:bg-blue-950/40 text-[#2563EB] dark:text-[#93C5FD] hover:bg-blue-100 text-[11px] font-semibold cursor-pointer"
+                            >
+                              Edit Task
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTask(t.task_id, t.title)}
+                              className="h-7 px-2.5 rounded-[8px] bg-rose-50 dark:bg-rose-950/40 text-rose-600 hover:bg-rose-100 text-[11px] font-semibold cursor-pointer"
+                            >
+                              Delete Task
+                            </button>
+                          </>
                         )}
                       </div>
                       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-[11px] text-[#64748B] dark:text-[#94A3B8]">
@@ -621,7 +680,7 @@ export default function TasksPanel({
           >
             <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#26354F] flex items-center justify-between">
               <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#F8FAFC]">
-                {isGroup ? 'Create Group Task (Private per Employee)' : 'Assign Task'}
+                {editingTaskId ? 'Edit Task' : isGroup ? 'Create Group Task (Private per Employee)' : 'Assign Task'}
               </h3>
               <button
                 type="button"
@@ -657,11 +716,44 @@ export default function TasksPanel({
                 <label className="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">
                   Assign Employees * ({formAssignees.length} selected)
                 </label>
+                <div className="relative mb-2">
+                  <input
+                    type="text"
+                    value={assigneeSearch}
+                    onChange={(e) => setAssigneeSearch(e.target.value)}
+                    placeholder="Search employees by name or ID..."
+                    className="w-full h-8 pl-3 pr-8 rounded-[8px] bg-white dark:bg-[#0D1626] border border-[#CBD5E1] dark:border-[#334155] text-xs text-[#0F172A] dark:text-[#F8FAFC]"
+                  />
+                  {assigneeSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setAssigneeSearch('')}
+                      aria-label="Clear employee search"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
                 <div className="max-h-32 overflow-y-auto rounded-[9px] border border-[#CBD5E1] dark:border-[#334155] p-2 space-y-1 bg-[#F8FAFC] dark:bg-[#0D1626]">
-                  {assignableList.length === 0 ? (
-                    <div className="text-[#64748B] px-1 py-1">No eligible employees reporting to you in this conversation.</div>
-                  ) : (
-                    assignableList.map((emp) => (
+                  {(() => {
+                    const q = assigneeSearch.trim().toLowerCase();
+                    const list = q
+                      ? assignableList.filter((emp) => {
+                          const nm = String(emp.employee_name || '').toLowerCase();
+                          const ps = String(emp.ps_number || '').toLowerCase();
+                          const idStr = String(emp.id || '').toLowerCase();
+                          return nm.includes(q) || ps.includes(q) || idStr.includes(q);
+                        })
+                      : assignableList;
+                    if (list.length === 0) {
+                      return (
+                        <div className="text-[#64748B] px-1 py-1 text-center">
+                          No employees found
+                        </div>
+                      );
+                    }
+                    return list.map((emp) => (
                       <label key={emp.id} className="flex items-center gap-2 px-1.5 py-1 rounded hover:bg-white dark:hover:bg-[#162238] cursor-pointer">
                         <input
                           type="checkbox"
@@ -672,8 +764,8 @@ export default function TasksPanel({
                         <span className="font-medium text-[#0F172A] dark:text-[#F8FAFC]">{emp.employee_name}</span>
                         <span className="text-[10.5px] text-[#64748B]">{emp.ps_number}</span>
                       </label>
-                    ))
-                  )}
+                    ));
+                  })()}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -720,19 +812,14 @@ export default function TasksPanel({
                   />
                 </div>
               </div>
-              <div>
-                <label className="block font-semibold text-[#334155] dark:text-[#CBD5E1] mb-1">Attachment (Optional, max 100 MB)</label>
-                <input
-                  type="file"
-                  onChange={(e) => setFormFile(e.target.files?.[0] || null)}
-                  className="w-full text-[11px] text-[#475569] dark:text-[#CBD5E1]"
-                />
-              </div>
             </div>
             <div className="px-5 py-3 border-t border-[#E2E8F0] dark:border-[#26354F] flex items-center justify-end gap-2 bg-[#F8FAFC] dark:bg-[#0D1626]">
               <button
                 type="button"
-                onClick={() => setCreateOpen(false)}
+                onClick={() => {
+                  setCreateOpen(false);
+                  setEditingTaskId(null);
+                }}
                 className="h-9 px-4 rounded-[9px] border border-[#CBD5E1] dark:border-[#334155] text-xs font-semibold cursor-pointer"
               >
                 Cancel
@@ -743,10 +830,54 @@ export default function TasksPanel({
                 className="h-9 px-4 rounded-[9px] bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 {creating && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Assign Task
+                {editingTaskId ? 'Save Changes' : 'Assign Task'}
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Delete Task Confirmation Modal */}
+      {pendingDeleteTask && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-task-title"
+          className="fixed inset-0 z-[10090] bg-slate-950/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm rounded-[18px] bg-white dark:bg-[#162238] border border-[#E2E8F0] dark:border-[#304363] shadow-2xl p-6 space-y-4">
+            <h3
+              id="delete-task-title"
+              className="text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]"
+            >
+              Delete Task?
+            </h3>
+            <p className="text-xs text-[#64748B] dark:text-[#94A3B8] leading-relaxed">
+              Are you sure you want to delete this task? This action cannot be undone.
+            </p>
+            <div className="rounded-[10px] bg-slate-50 dark:bg-[#0D1626] border border-[#E2E8F0] dark:border-[#26354F] px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#F8FAFC] truncate">
+              {pendingDeleteTask.title}
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deletingTask}
+                onClick={() => setPendingDeleteTask(null)}
+                className="h-9 px-4 rounded-[9px] border border-[#CBD5E1] dark:border-[#334155] text-xs font-semibold text-[#334155] dark:text-[#CBD5E1] hover:bg-slate-50 dark:hover:bg-[#1E2E4A] cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingTask}
+                onClick={confirmDeleteTask}
+                className="h-9 px-4 rounded-[9px] bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {deletingTask && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                Delete Task
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>
